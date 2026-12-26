@@ -14,6 +14,7 @@ import {
     rankingRoutes,
     apikeyRoutes,
     adminRoutes,
+    accountsRoutes,
 } from "./modules/barrel";
 
 import { globalErrorHandler } from "./utils/errorHandler";
@@ -103,6 +104,7 @@ async function main() {
     await server.register(rankingRoutes, { prefix: `${API_PREFIX}/ranking` });
     await server.register(apikeyRoutes, { prefix: `${API_PREFIX}/key` });
     await server.register(adminRoutes, { prefix: `${API_PREFIX}/admin` });
+    await server.register(accountsRoutes, { prefix: `${API_PREFIX}/admin/accounts` });
 
     initCronJobs();
 

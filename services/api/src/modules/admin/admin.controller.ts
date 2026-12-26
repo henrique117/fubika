@@ -6,7 +6,7 @@ export const handleBan = async (
     req: FastifyRequest<{ Body: TargetUserInput }>, 
     res: FastifyReply
 ) => {
-    const result = await banPlayer(req.body);
+    const result = await banPlayer(req.user.id, req.body);
     return res.status(200).send(result);
 };
 

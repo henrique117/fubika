@@ -1,5 +1,5 @@
 import { FastifyReply, FastifyRequest } from "fastify";
-import { createUser, deleteUser, getUserBestOnMap, getUserRankHistory, getUserRecent, getUsersCount, getUserStats, loginUser, setUserPfp } from "./user.service";
+import { createUser, deleteUser, getUserBestOnMap, getUserRankHistory, getUserRecent, getUsersCount, getUserStats, isAdmin, loginUser, setUserPfp } from "./user.service";
 import { CreateUserInput, DeleteUserInput, GetRankHistoryInput, GetUserInput, GetUserMapInput, LoginUserInput, PostPfpInput, postPfpSchema, ScoreQueryInput, ScoreQueryModeInput } from "./user.schema";
 import { Errors } from "../../utils/errorHandler";
 import { env } from "../../config/env";
@@ -89,8 +89,11 @@ export const handleUserBestOnMapReq = async (req: FastifyRequest<{ Params: GetUs
 
 export const handleGetMe = async (req: FastifyRequest, res: FastifyReply) => {
     const userFromToken = req.user as { id: number };
-    const userProfile = await getUserStats({ id: userFromToken.id });
-    return res.send(userProfile);
+    const [userProfile, is_admin] = await Promise.all([
+        getUserStats({ id: userFromToken.id }),
+        isAdmin(userFromToken.id),
+    ]);
+    return res.send({ ...userProfile, is_admin });
 }
 
 

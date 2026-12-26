@@ -5,6 +5,7 @@ import { getPlayerPlaycount } from "../user/user.service";
 import { calculateLevel } from "../../utils/level";
 import { Errors } from "../../utils/errorHandler";
 import { env } from "../../config/env";
+import { getRestrictedPrivs } from "../../utils/restrictedPrivs";
 import { LEADERBOARD_PAGE_SIZE } from "../../config/constants";
 
 export const getGlobalLeaderboard = async (input: GetGlobalRankInput): Promise<IPlayer[]> => {
@@ -20,7 +21,7 @@ export const getGlobalLeaderboard = async (input: GetGlobalRankInput): Promise<I
             mode: mode,
             pp: { gt: 0 },
             user: {
-                priv: { gt: 0 },
+                priv: { notIn: await getRestrictedPrivs() },
                 country: country ? country : undefined
             }
         },

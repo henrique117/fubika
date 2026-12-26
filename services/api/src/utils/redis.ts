@@ -30,4 +30,21 @@ export const sendIngameMessage = async (userId: number, message: string) => {
     }
 };
 
+export type AccountChange = "name" | "avatar" | "password" | "privileges" | "deleted";
+
+/**
+ * Avisa o bancho, que guarda a conta de quem está online em memória e cuida dos
+ * rankings no Redis. Ele relê a conta no MySQL, então publique só depois do commit.
+ * Não lança erro: a essa altura a mudança já está gravada.
+ */
+export const publishAccountChange = async (userId: number, ...changes: AccountChange[]): Promise<boolean> => {
+    try {
+        await redis.publish("api:account", JSON.stringify({ user_id: userId, changes }));
+        return true;
+    } catch (err) {
+        logger.error({ err }, `[Redis] Falha ao avisar o jogo sobre a conta ${userId}`);
+        return false;
+    }
+};
+
 export default redis;

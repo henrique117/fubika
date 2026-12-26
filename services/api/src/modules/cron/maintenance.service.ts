@@ -1,6 +1,7 @@
 import cron from "node-cron";
 import prisma from "../../utils/prisma";
 import { logger } from "../../utils/logger";
+import { getRestrictedPrivs } from "../../utils/restrictedPrivs";
 import { GAME_MODES, RANK_HISTORY_RETENTION_DAYS } from "../../config/constants";
 
 const captureRankSnapshot = async () => {
@@ -9,9 +10,11 @@ const captureRankSnapshot = async () => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const user = { priv: { notIn: await getRestrictedPrivs() } };
+
     for (const mode of GAME_MODES) {
         const leaderboard = await prisma.stats.findMany({
-            where: { mode, pp: { gt: 0 } },
+            where: { mode, pp: { gt: 0 }, user },
             orderBy: { pp: "desc" },
             select: { id: true, pp: true },
         });

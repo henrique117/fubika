@@ -6,7 +6,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 vi.mock('../src/utils/prisma', () => ({
     default: {
         stats: { findMany: vi.fn(), count: vi.fn() },
-        users: { count: vi.fn() },
+        users: { count: vi.fn(), findMany: vi.fn(async () => []) },
         scores: { count: vi.fn() }
     }
 }))

@@ -9,7 +9,7 @@ vi.mock('../src/utils/prisma', () => ({
         stats: { findUnique: vi.fn(), createMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
         invites: { findUnique: vi.fn(), updateMany: vi.fn() },
         scores: { count: vi.fn(), deleteMany: vi.fn() },
-        maps: { findFirst: vi.fn() },
+        maps: { findFirst: vi.fn(), findMany: vi.fn() },
         user_rank_history: { findMany: vi.fn() },
         $queryRaw: vi.fn(),
         $transaction: vi.fn()
@@ -385,6 +385,38 @@ describe('GET /user/:id/recent', () => {
         expect(res.statusCode).toBe(200)
     })
 
+    it('completa com o banco local o que o osu! não devolver', async () => {
+        const prisma = (await import('../src/utils/prisma')).default
+        const osuApi = (await import('../src/utils/axios')).default
+        const row = {
+            score_val: 1, score_pp: 1, score_acc: 95, max_combo: 300, mods: 0, n300: 1, n100: 0, n50: 0,
+            nmiss: 0, grade: 'A', perfect: 0, play_time: new Date(), map_md5: 'md5', map_set_id: 9
+        }
+        const local = {
+            set_id: 9, status: 2, md5: 'md5', artist: 'Artista', title: 'Local', version: 'Hard', creator: 'Mapper',
+            total_length: 90, max_combo: 555, mode: 0, bpm: 180, cs: 4, ar: 9, od: 8, hp: 5, diff: 5.5
+        }
+        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ ...mockUser } as any)
+        vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([1, 2, 3].map(id => ({ ...row, score_id: id, map_id: id })))
+        // 1 vem completo, 2 vem sem max_combo e 3 não vem.
+        vi.mocked(osuApi.get).mockResolvedValueOnce({ data: { beatmaps: [
+            { id: 1, version: 'x', max_combo: 100, beatmapset: { title: 'Osu 1' } },
+            { id: 2, version: 'x', max_combo: null, beatmapset: { title: 'Osu 2' } }
+        ] } })
+        vi.mocked(prisma.maps.findMany).mockResolvedValueOnce([{ ...local, id: 2 }, { ...local, id: 3 }] as any)
+
+        const res = await app.inject({
+            method: 'GET', url: '/user/5/recent',
+            headers: { authorization: 'Bearer fake_token' }
+        })
+
+        const maps = JSON.parse(res.body).map((s: any) => [s.beatmap.title, s.beatmap.max_combo, s.beatmap.status])
+        expect(maps[0].slice(0, 2)).toEqual(['Osu 1', 100])
+        expect(maps[1].slice(0, 2)).toEqual(['Osu 2', 555])
+        expect(maps[2]).toEqual(['Local', 555, 'ranked'])
+        expect(vi.mocked(prisma.maps.findMany).mock.calls[0][0]).toEqual({ where: { id: { in: [2, 3] } } })
+    })
+
     it('retorna 400 para limit > 100', async () => {
         const res = await app.inject({
             method: 'GET', url: '/user/5/recent?limit=101',
@@ -429,13 +461,13 @@ describe('GET /user/:id/map/:map', () => {
         }])
 
         const osuApi = (await import('../src/utils/axios')).default
-        vi.mocked(osuApi.get).mockResolvedValueOnce({ data: {
+        vi.mocked(osuApi.get).mockResolvedValueOnce({ data: { beatmaps: [{
             id: 123, checksum: 'abc123md5', beatmapset: { artist: 'Artist', title: 'Title', creator: 'Creator', covers: {} },
             mode: 'osu', mode_int: 0, status: 'ranked', total_length: 180, user_id: 1,
             version: 'Hard', difficulty_rating: 3.5, bpm: 180, accuracy: 8, ar: 9, cs: 4, drain: 7,
             max_combo: 500, count_circles: 100, count_sliders: 200, passcount: 1000, playcount: 5000,
             beatmapset_id: 456
-        }})
+        }] } })
 
         const res = await app.inject({
             method: 'GET', url: '/user/5/map/123',

@@ -33,7 +33,7 @@ export interface OsuBeatmap {
     ar: number;
     cs: number;
     drain: number;
-    max_combo: number;
+    max_combo: number | null;
     count_circles: number;
     count_sliders: number;
     passcount: number;

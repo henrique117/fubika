@@ -37,7 +37,7 @@ const mapOsuBeatmapToDomain = (data: OsuBeatmap): IBeatmap => {
         ar: data.ar,
         cs: data.cs,
         hp: data.drain,
-        max_combo: data.max_combo,
+        max_combo: data.max_combo ?? 0,
         count_circles: data.count_circles,
         count_sliders: data.count_sliders,
         passcount: data.passcount,

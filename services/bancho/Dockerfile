@@ -83,13 +83,12 @@ USER 1000:1000
 # não é root e não tem CAP_NET_BIND_SERVICE.
 EXPOSE 10000
 
-# O uvicorn só abre a porta depois do startup (MySQL, Redis e medalhas), então
+# O uvicorn só abre a porta depois do startup (MySQL e Redis), então
 # uma resposta 200 aqui prova que o boot terminou. O roteamento é por Host;
 # c.ppy.sh está registrado em qualquer ambiente, seja qual for o DOMAIN.
-# start-period longo: o primeiro boot baixa ~344 medalhas de forma síncrona.
 # Fica na imagem, e não no compose, para que um rollback use o health check da
 # versão que está subindo.
-HEALTHCHECK --interval=60s --timeout=10s --retries=3 --start-period=10m --start-interval=5s \
+HEALTHCHECK --interval=60s --timeout=10s --retries=3 --start-period=2m --start-interval=5s \
     CMD ["python", "-c", "import os, urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:' + os.environ.get('APP_PORT', '10000') + '/', headers={'Host': 'c.ppy.sh'}), timeout=8)"]
 
 CMD ["python", "main.py"]

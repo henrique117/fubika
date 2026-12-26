@@ -147,9 +147,9 @@ docker image prune -f
 
 # -------------------------------------------------------------- 6. saúde ---
 # Todo serviço precisa estar `running` e, se a imagem tem health check (mysql,
-# redis, bancho, api e bot), `healthy`. O prazo cobre o primeiro boot do bancho,
-# que baixa as medalhas. Quem entra em loop de restart falha bem antes disso.
-HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-660}"
+# redis, bancho, api e bot), `healthy`. Quem entra em loop de restart falha
+# bem antes do prazo.
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-300}"
 MAX_RESTARTS=5
 
 # "<status> <health> <restarts>" do container do serviço.

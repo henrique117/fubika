@@ -161,7 +161,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-      - name: Conferir que o bancho importa
+      - name: Conferir que o bancho importa e rodar os testes dele
         # Build verde não garante que o processo sobe: uma dependência só no
         # grupo dev do Poetry fica fora da imagem e só quebra no boot. Importar o
         # app inteiro não precisa de banco nem de rede.
@@ -171,4 +171,6 @@ jobs:
             -e APP_HOST=127.0.0.1 -e APP_PORT=10000 \
             -e DB_HOST=x -e DB_PORT=3306 \
             -e REDIS_HOST=x -e REDIS_PORT=6379 -e REDIS_USER=x -e REDIS_DB=0 \
-            fubika-bancho:ci python -c "import app.api.init_api"
+            -v "$PWD/services/bancho/tests:/srv/root/tests:ro" \
+            fubika-bancho:ci sh -c \
+            'python -c "import app.api.init_api" && python -m pytest -q -p no:cacheprovider tests'

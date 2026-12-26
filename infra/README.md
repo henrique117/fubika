@@ -151,8 +151,7 @@ No servidor, os dois deploys fazem a mesma sequência
 2. gravam a `TAG` no `.env` e rodam `up -d`;
 3. esperam todos os serviços ficarem de pé. MySQL, Redis, bancho, API e bot têm health
    check. O deploy **falha** e mostra o log do serviço se algum ficar `unhealthy`,
-   reiniciar em loop ou não ficar pronto em 11 minutos (o primeiro boot do bancho baixa
-   as medalhas).
+   reiniciar em loop ou não ficar pronto em 5 minutos.
 
 O health check do bot só passa com ele conectado ao Discord: um token inválido ou uma
 queda do Discord também derrubam o deploy.
@@ -355,7 +354,8 @@ Coisas que já morderam antes:
   `sudo chown -R 1000:1000 volumes/{avatars,replays,maps,logs,assets,screenshots} backups`.
   **Nunca** faça `chown` em `volumes/` inteiro: MySQL, Redis e Caddy têm outros donos, e
   o MySQL pode não subir mais.
-- **primeiro boot do bancho é lento**: ele baixa ~344 imagens de medalhas de
-  `assets.ppy.sh`, de forma síncrona.
+- **imagens das medalhas faltando**: o bancho baixa ~170 imagens de `assets.ppy.sh`
+  em segundo plano, depois do boot. Se o osu! estiver lento ou fora do ar, ele tenta de
+  novo a cada 10 minutos só o que falta; o andamento aparece em `make logs svc=bancho`.
 - **`init/01_shadow_db.sh` só roda em datadir vazio**: num banco que já existe, crie o
   shadow DB à mão se precisar.

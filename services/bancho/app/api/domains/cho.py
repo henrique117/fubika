@@ -206,11 +206,16 @@ async def bancho_handler(
     player = app.state.sessions.players.get(token=osu_token)
 
     if not player:
-        # chances are, we just restarted the server
+        # either we've ended their session ourselves, or, more
+        # likely, we just restarted the server.
         # tell their client to reconnect immediately.
+        message = app.state.sessions.logout_messages.pop(
+            osu_token,
+            "Server has restarted.",
+        )
         return Response(
             content=(
-                app.packets.notification("Server has restarted.")
+                app.packets.notification(message)
                 + app.packets.restart_server(0)  # ms until reconnection
             ),
         )

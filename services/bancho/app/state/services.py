@@ -17,6 +17,7 @@ import datadog.threadstats.base as datadog_client
 import httpx
 import pymysql
 from redis import asyncio as aioredis
+from redis.exceptions import RedisError
 from urllib.parse import unquote
 
 import app.packets
@@ -302,29 +303,40 @@ async def trigger_top_score_event(
         log(f"❌ [Redis Error] Snipe notification failed: {e}", Ansi.LRED)
 
 async def run_redis_listener() -> None:
-    """Worker que escuta o Redis e entrega pacotes para os jogadores online."""
+    """Worker que escuta os eventos publicados pela API no Redis."""
+    while True:
+        try:
+            async with redis.pubsub() as pubsub:
+                await pubsub.subscribe("api:notification", "api:account")
+                log("📡 Ouvinte Pub/Sub do Redis iniciado.", Ansi.LMAGENTA)
+
+                async for message in pubsub.listen():
+                    if message["type"] != "message": continue
+                    try:
+                        data = json.loads(message["data"])
+                        if message["channel"] == b"api:account":
+                            await handle_account_event(data)
+                        else:
+                            deliver_notification(data)
+                    except Exception as e:
+                        log(f"⚠️ Erro ao processar mensagem Redis: {e!r}", Ansi.LYELLOW)
+        except RedisError as e:
+            log(f"⚠️ Ouvinte do Redis caiu, reconectando: {e}", Ansi.LYELLOW)
+            await asyncio.sleep(5)
+
+
+async def handle_account_event(data: dict[str, Any]) -> None:
+    """Aplica no jogo uma mudança de conta feita pela API."""
+    from app.usecases.account_sync import sync_account
+
+    await sync_account(int(data["user_id"]), data["changes"])
+
+
+def deliver_notification(data: dict[str, Any]) -> None:
+    """Entrega uma DM do bot a um jogador online."""
     import app.state.sessions as sessions
-    log("📡 Ouvinte Pub/Sub do Redis para DMs iniciado.", Ansi.LMAGENTA)
 
-    async with redis.pubsub() as pubsub:
-        await pubsub.subscribe("api:notification")
-        async for message in pubsub.listen():
-            if message["type"] != "message": continue
-            try:
-                data = json.loads(message["data"])
-                target_id = int(data["target_id"])
-                msg_content = data["msg"]
-
-                player = sessions.players.get(id=target_id)
-                if player:
-                    bot = sessions.bot
-                    packet = app.packets.send_message(
-                        sender=bot.name,
-                        msg=msg_content,
-                        recipient=player.name, 
-                        sender_id=bot.id,
-                    )
-                    player.enqueue(packet)
-                    log(f"💬 [Redis] DM do Bot entregue a {player.name}", Ansi.LGREEN)
-            except Exception as e:
-                log(f"⚠️ Erro ao processar mensagem Redis: {e}", Ansi.LYELLOW)
+    player = sessions.players.get(id=int(data["target_id"]))
+    if player:
+        player.send_bot(data["msg"])
+        log(f"💬 [Redis] DM do Bot entregue a {player.name}", Ansi.LGREEN)

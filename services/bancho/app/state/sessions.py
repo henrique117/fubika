@@ -19,6 +19,9 @@ matches = Matches()
 
 api_keys: dict[str, int] = {}
 
+# {token: aviso}, para sessões encerradas pelo servidor; entregue uma única vez
+logout_messages: dict[str, str] = {}
+
 housekeeping_tasks: set[asyncio.Task[Any]] = set()
 
 bot: Player

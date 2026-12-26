@@ -8,14 +8,11 @@ import uvicorn
 import app.logging
 import app.settings
 import app.utils
-from app.state import services
 
 app.logging.configure_logging()
 
 async def async_main() -> int:
     app.utils.display_startup_dialog()
-
-    asyncio.create_task(services.run_redis_listener())
 
     config = uvicorn.Config(
         "app.api.init_api:asgi_app",

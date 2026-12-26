@@ -9,6 +9,7 @@ import {
     helpTopEmbed,
     helpUserEmbed,
 } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const helpTool = {
     type: 'function' as const,
@@ -47,6 +48,7 @@ export const helpTool = {
 }
 
 export async function executeHelpTool(
+    _userId: string,
     params: { command?: string }
 ): Promise<{ success: boolean; embed?: any; message?: string; error?: string }> {
     try {
@@ -81,7 +83,7 @@ export async function executeHelpTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

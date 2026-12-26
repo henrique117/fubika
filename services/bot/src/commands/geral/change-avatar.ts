@@ -1,6 +1,7 @@
 import { executeChangeAvatar } from "../../services/logic/changeAvatar.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Attachment, MessageFlags } from "discord.js"
 import { defaultEmbedBuilder, changeAvatarEmbedBuilder } from "../../utils/utils.export"
+import { LIMITS } from "../../constants"
 
 export default {
     data: new SlashCommandBuilder()
@@ -26,29 +27,21 @@ export default {
             return
         }
 
-        const MAX_SIZE = 2 * 1024 * 1024;
-        if (attachment.size > MAX_SIZE) {
-            const embed = await defaultEmbedBuilder(`A imagem é muito grande! O limite é de **2MB**. (A sua tem ${(attachment.size / (1024 * 1024)).toFixed(2)}MB)`)
+        if (attachment.size > LIMITS.avatarBytes) {
+            const embed = await defaultEmbedBuilder(`A imagem é muito grande! O limite é de **2MB**. (A sua tem ${(attachment.size / 1_000_000).toFixed(2)}MB)`)
             await interaction.editReply({ embeds: [embed] })
             return
         }
 
-        try {
-            const result = await executeChangeAvatar(interaction.user.id, attachment.url)
+        const result = await executeChangeAvatar(interaction.user.id, attachment.url, attachment.contentType)
 
-            if (!result.success) {
-                const embed = await defaultEmbedBuilder(result.error || 'Erro ao atualizar avatar')
-                await interaction.editReply({ embeds: [embed] })
-                return
-            }
-
-            const successEmbed = await changeAvatarEmbedBuilder(attachment)
-            await interaction.editReply({ embeds: [successEmbed] })
-
-        } catch (error: any) {
-            const errorMsg = error.response?.data?.message || 'Erro interno ao processar o upload.'
-            const embed = await defaultEmbedBuilder(`Falha ao atualizar avatar: **${errorMsg}**`)
+        if (!result.success) {
+            const embed = await defaultEmbedBuilder(result.error || 'Erro ao atualizar avatar')
             await interaction.editReply({ embeds: [embed] })
+            return
         }
+
+        const successEmbed = await changeAvatarEmbedBuilder(attachment)
+        await interaction.editReply({ embeds: [successEmbed] })
     },
 }

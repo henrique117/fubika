@@ -1,4 +1,5 @@
 import { getGlobalRanking } from "../apiCalls"
+import { getErrorMessage } from "../errorHandler"
 
 export interface RankingResult {
     success: boolean
@@ -19,7 +20,7 @@ export async function executeRanking(gamemode: number | null): Promise<RankingRe
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

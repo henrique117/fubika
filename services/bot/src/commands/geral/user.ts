@@ -1,6 +1,7 @@
 import { executeUserProfile } from "../../services/logic/userProfile.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
 import { reply, userEmbedBuilder, defaultEmbedBuilder, parseOnlyUsername } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -47,15 +48,15 @@ export default {
                 return
             }
 
-            const { embed, attachment } = await userEmbedBuilder(result.player)
+            const { embed, files } = await userEmbedBuilder(result.player)
 
             await reply(source, {
                 embeds: [embed],
-                files: [attachment]
+                files
             })
 
         } catch (error) {
-            const embed = await defaultEmbedBuilder(String(error))
+            const embed = await defaultEmbedBuilder(getErrorMessage(error))
             await reply(source, { embeds: [embed] })
         }
     }

@@ -1,4 +1,5 @@
 import { postCreateInvite } from "../apiCalls"
+import { getErrorMessage } from "../errorHandler"
 
 export interface SendInviteResult {
     success: boolean
@@ -16,7 +17,7 @@ export async function executeSendInvite(userId: string): Promise<SendInviteResul
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

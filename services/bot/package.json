@@ -8,7 +8,7 @@
     "build": "tsc --build --force && tsc-alias",
     "start": "node dist/deploy-commands.js && node dist/index.js",
     "deploy:commands": "node dist/deploy-commands.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsx --test tests/*.test.ts"
   },
   "keywords": [],
   "author": "",

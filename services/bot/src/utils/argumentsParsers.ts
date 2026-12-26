@@ -1,5 +1,5 @@
 import { REGEX } from "../constants"
-import { extractBeatmapId } from "./auxiliarFunctions"
+import { extractBeatmapId } from "./beatmapTarget"
 
 
 const TOKENIZER_REGEX = /"([^"]*)"|'([^']*)'|(\S+)/g
@@ -52,11 +52,7 @@ export async function parseCompareArguments(rawContent: string) {
         const isBeatmap = REGEX.osuUrl.test(text) || REGEX.fubikaUrl.test(text) || REGEX.rawId.test(text)
 
         if (isBeatmap) {
-            if (isBeatmap)
-                beatmapId = await extractBeatmapId(text)
-            else
-                beatmapId = text
-
+            beatmapId = extractBeatmapId(text)
             continue
         }
 
@@ -110,11 +106,7 @@ export async function parseOnlyBeatmapId(rawContent: string) {
         const isBeatmap = REGEX.osuUrl.test(text) || REGEX.fubikaUrl.test(text) || REGEX.rawId.test(text)
 
         if (isBeatmap) {
-            if (isBeatmap)
-                beatmapId = await extractBeatmapId(text)
-            else
-                beatmapId = text
-
+            beatmapId = extractBeatmapId(text)
             continue
         }
     }

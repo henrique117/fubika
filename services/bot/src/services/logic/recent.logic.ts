@@ -1,4 +1,6 @@
 import { getPlayer, getRecentScores } from "../apiCalls"
+import { LIMITS } from "../../constants"
+import { playerErrorMessage, resolvePlayer } from "../../utils/playerTarget"
 
 export interface RecentResult {
     success: boolean
@@ -11,9 +13,19 @@ export interface RecentResult {
 
 export async function executeRecent(username: string | null, userId: string, index: number | null): Promise<RecentResult> {
     try {
-        const finalUser = username || userId
-        const player = await getPlayer(finalUser.replace(" ", "_").toLowerCase())
-        const scores = await getRecentScores(finalUser.replace(" ", "_").toLowerCase())
+        if (index !== null && (!Number.isInteger(index) || index < 1 || index > LIMITS.recentScores)) {
+            return {
+                success: false,
+                error: `Insira um index entre 1 e ${LIMITS.recentScores}!`
+            }
+        }
+
+        const target = resolvePlayer(username, userId)
+        const [player, scores] = await Promise.all([
+            getPlayer(target),
+            // Sem o limite a API devolve só 5 scores.
+            getRecentScores(target, index ?? 1)
+        ])
 
         const hasScores = !!scores && scores.length > 0
 
@@ -23,13 +35,6 @@ export async function executeRecent(username: string | null, userId: string, ind
                 player,
                 hasScores: false,
                 index: index ?? 1
-            }
-        }
-
-        if (index !== null && (index < 1 || index > 200)) {
-            return {
-                success: false,
-                error: 'Insira um index válido!'
             }
         }
 
@@ -53,13 +58,9 @@ export async function executeRecent(username: string | null, userId: string, ind
             hasScores: true
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Usuário não encontrado')) {
-            errorMsg = `Player \`${username}\` não encontrado!`
-        }
         return {
             success: false,
-            error: errorMsg
+            error: playerErrorMessage(error, username)
         }
     }
 }

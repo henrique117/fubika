@@ -94,6 +94,10 @@ jobs:
         # não tem lugar num CI.
         run: npm run build
 
+      - name: Testes
+        # API do Fubika e Groq são servidores HTTP locais: nada sai do runner.
+        run: npm test
+
   # --------------------------------------------------------------------- Web ---
   web:
     runs-on: ubuntu-latest

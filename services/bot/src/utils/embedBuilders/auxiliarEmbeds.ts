@@ -1,4 +1,5 @@
 import { EmbedBuilder, AttachmentBuilder, Attachment } from "discord.js"
+import avatarAttachment from "./avatarAttachment"
 import { IPlayer } from "../../interfaces/interfaces.export"
 import { URLS, COLORS } from "../../constants"
 
@@ -13,9 +14,9 @@ export async function defaultEmbedBuilder(description: string): Promise<EmbedBui
         .setDescription(description)
 }
 
-export async function noRecentScoresEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, attachment: AttachmentBuilder }> {
+export async function noRecentScoresEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, files: AttachmentBuilder[] }> {
     
-    const avatarAttachment = new AttachmentBuilder(player.pfp, { name: 'profile.png' })
+    const avatar = await avatarAttachment(player)
 
     const embed = new EmbedBuilder()
         .setAuthor({ 
@@ -24,15 +25,15 @@ export async function noRecentScoresEmbedBuilder(player: IPlayer): Promise<{ emb
             url: player.url
         })
         .setColor(COLORS.blue)
-        .setThumbnail('attachment://profile.png')
+        .setThumbnail(avatar.thumbnail)
         .setDescription('Este player ainda não possui scores!')
 
-    return { embed, attachment: avatarAttachment }
+    return { embed, files: avatar.files }
 }
 
-export async function noIndexScoresEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, attachment: AttachmentBuilder }> {
+export async function noIndexScoresEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, files: AttachmentBuilder[] }> {
     
-    const avatarAttachment = new AttachmentBuilder(player.pfp, { name: 'profile.png' })
+    const avatar = await avatarAttachment(player)
 
     const embed = new EmbedBuilder()
         .setAuthor({ 
@@ -41,10 +42,10 @@ export async function noIndexScoresEmbedBuilder(player: IPlayer): Promise<{ embe
             url: player.url
         })
         .setColor(COLORS.blue)
-        .setThumbnail('attachment://profile.png')
+        .setThumbnail(avatar.thumbnail)
         .setDescription('Este player ainda não possui scores no index!')
 
-    return { embed, attachment: avatarAttachment }
+    return { embed, files: avatar.files }
 }
 
 export async function changeAvatarEmbedBuilder(attachment: Attachment) {

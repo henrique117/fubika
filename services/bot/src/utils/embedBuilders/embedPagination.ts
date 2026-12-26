@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, CommandInteraction, ComponentType, EmbedBuilder, Message, AttachmentBuilder, PartialGroupDMChannel } from 'discord.js'
 
-export default async function embedPagination(interaction: CommandInteraction | Message, pages: EmbedBuilder[], string: string = "", disapear: boolean = false, time: number = 40000, attachment?: AttachmentBuilder): Promise<void> {
+export default async function embedPagination(interaction: CommandInteraction | Message, pages: EmbedBuilder[], string: string = "", disapear: boolean = false, time: number = 40000, files: AttachmentBuilder[] = []): Promise<void> {
     
     const sendResponse = async (payload: any): Promise<any> => {
         if (interaction instanceof CommandInteraction) {
@@ -40,7 +40,7 @@ export default async function embedPagination(interaction: CommandInteraction | 
             content: string, 
             embeds: [pages[0]!.data], 
             components: [], 
-            files: attachment ? [attachment] : [] 
+            files 
         })
         return
     }
@@ -61,7 +61,7 @@ export default async function embedPagination(interaction: CommandInteraction | 
             content: string, 
             embeds: [pages[index]!.data], 
             components: [buttons],
-            files: attachment ? [attachment] : []
+            files
         })
 
         if (!msg.createMessageComponentCollector && interaction instanceof CommandInteraction) {

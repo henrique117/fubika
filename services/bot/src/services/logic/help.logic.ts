@@ -1,3 +1,5 @@
+import { getErrorMessage } from "../errorHandler"
+
 export interface HelpResult {
     success: boolean
     command?: string | null
@@ -13,7 +15,7 @@ export async function executeHelp(selectedCommand: string | null): Promise<HelpR
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

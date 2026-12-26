@@ -1,6 +1,7 @@
 import { executeRanking } from "../../services/logic/ranking.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
 import { reply, rankingEmbedsBuilder, embedPagination, defaultEmbedBuilder } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -60,7 +61,7 @@ export default {
             await embedPagination(source, embeds, "", false, 60000)
 
         } catch (error) {
-            const message = String(error)
+            const message = getErrorMessage(error)
 
             const embed = await defaultEmbedBuilder(message)
 

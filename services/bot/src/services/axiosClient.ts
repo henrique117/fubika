@@ -17,7 +17,8 @@ if (env.API_KEY) {
 
 const osuApiClient = axios.create({
     baseURL: env.API_URL + '/api/v1',
-    timeout: 10000,
+    // Folga para a API, que ainda consulta o osu! antes de responder.
+    timeout: 15000,
     headers
 })
 

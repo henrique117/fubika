@@ -54,6 +54,11 @@ Para simular um evento de snipe/top1 sem depender do bancho:
 make fake-event type=snipe          # na raiz do repo
 ```
 
+Para rodar os testes das chamadas à API e à IA (sem Discord nem rede):
+```bash
+npm test
+```
+
 ### 2. Build de Produção
 Compila o código TypeScript para JavaScript dentro da pasta `dist/`.
 ```bash

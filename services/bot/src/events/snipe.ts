@@ -1,5 +1,6 @@
 import { Client, EmbedBuilder, TextChannel } from 'discord.js'
 import { beatmapUrl, COLORS, GUILD_CONFIG, URLS } from '../constants'
+import { IBeatmap } from '../interfaces/interfaces.export'
 import { getBeatmap } from '../services/apiCalls'
 
 const formatNum = (val: any, options?: Intl.NumberFormatOptions) => {
@@ -14,6 +15,20 @@ const getMention = (id: string | null, fallbackName: string) => {
     return `<@${id}>`
 }
 
+// O evento do bancho já traz o básico do mapa: se a API falhar, o anúncio sai mesmo assim.
+async function loadBeatmap(data: any): Promise<Pick<IBeatmap, 'title' | 'diff' | 'star_rating' | 'thumbnail'>> {
+    try {
+        return await getBeatmap(data.beatmap_id)
+    } catch {
+        return {
+            title: data.beatmap_title,
+            diff: data.beatmap_diff,
+            star_rating: data.star_rating,
+            thumbnail: data.thumbnail
+        }
+    }
+}
+
 export async function sendSnipeEmbed(discordClient: Client, data: any) {
     const channelId = GUILD_CONFIG.channels.top_scores
     const channel = discordClient.channels.cache.get(channelId) as TextChannel
@@ -24,7 +39,7 @@ export async function sendSnipeEmbed(discordClient: Client, data: any) {
     }
 
     try {
-        const beatmap = await getBeatmap(data.beatmap_id)
+        const beatmap = await loadBeatmap(data)
 
         const options = { maximumFractionDigits: 2 }
         const mapUrl = beatmapUrl(data.beatmap_id)
@@ -38,7 +53,7 @@ export async function sendSnipeEmbed(discordClient: Client, data: any) {
             })
             .setTitle(`${beatmap.title} [${beatmap.diff}] [${formatNum(beatmap.star_rating, options)}★]`)
             .setURL(mapUrl)
-            .setThumbnail(beatmap.thumbnail)
+            .setThumbnail(beatmap.thumbnail || null)
             .setColor(COLORS.blue)
             .addFields(
                 { 
@@ -86,7 +101,7 @@ export async function sendTop1Embed(discordClient: Client, data: any) {
     if (!channel) return
 
     try {
-        const beatmap = await getBeatmap(data.beatmap_id)
+        const beatmap = await loadBeatmap(data)
         const options = { maximumFractionDigits: 2 }
         const mapUrl = beatmapUrl(data.beatmap_id)
         const hiddenUrl = `[\u2800](https://osu.ppy.sh/b/${data.beatmap_id})`
@@ -98,7 +113,7 @@ export async function sendTop1Embed(discordClient: Client, data: any) {
             })
             .setTitle(`${beatmap.title} [${beatmap.diff}] [${formatNum(beatmap.star_rating, options)}★]`)
             .setURL(mapUrl)
-            .setThumbnail(beatmap.thumbnail)
+            .setThumbnail(beatmap.thumbnail || null)
             .setColor(COLORS.blue)
             .setDescription(`${getMention(data.player_discord_id, data.player_name)} garantiu a liderança absoluta no mapa!`)
             .addFields(

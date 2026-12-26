@@ -19,35 +19,9 @@ import { ErrorFormatter } from '@/services/errorFormatter'
 
 
 
-function preprocessMentions(
-    text: string
-): { processedText: string; userName?: string } {
-    const mentionRegex = /<@!?(\d+)>/g
-
-    let userName: string | undefined
-    let match
-
-    
-    while ((match = mentionRegex.exec(text)) !== null) {
-        const userId = match[1]
-        
-        
-        text = text.replace(match[0], `{@user:${userId}}`)
-        if (!userName) {
-            userName = userId // Usar ID como fallback
-        }
-    }
-
-    // Também buscar @username (text mentions)
-    const textMentionRegex = /@(\w+)/g
-    while ((match = textMentionRegex.exec(text)) !== null) {
-        const username = match[1]
-        if (!userName) {
-            userName = username
-        }
-    }
-
-    return { processedText: text, userName }
+// A IA copia {@user:ID} para os parâmetros, e resolvePlayer() o entende de volta.
+function preprocessMentions(text: string): string {
+    return text.replace(/<@!?(\d+)>/g, '{@user:$1}')
 }
 
 export default {
@@ -61,7 +35,8 @@ export default {
 
         if (message.channel.isDMBased()) return
 
-        if (!message.mentions.has(message.client.user!)) return
+        // Sem ignoreEveryone, todo @everyone do servidor viraria uma chamada à IA.
+        if (!message.mentions.has(message.client.user!, { ignoreEveryone: true })) return
 
         try {
 
@@ -129,8 +104,7 @@ async function processMessageWithQueue(
         getGroqService()
 
     // Preprocessar menções
-    const { processedText, userName } =
-        preprocessMentions(userMessage)
+    const processedText = preprocessMentions(userMessage)
 
     queue.enqueueMessage(
         message.author.id,
@@ -147,19 +121,13 @@ async function processMessageWithQueue(
                 await groqService.processMessage(
                     processedText,
                     allTools,
-                    userName || message.author.username
+                    message.author.username
                 )
 
             if (result.error) {
 
-                const elaboratedError =
-                    ErrorFormatter.elaborate(
-                        result.error,
-                        result.error
-                    )
-
                 await message.reply({
-                    content: elaboratedError
+                    content: result.error
                 })
 
                 return
@@ -261,15 +229,13 @@ async function handleToolCall(
 
         if (!result.success) {
 
-            const elaboratedError =
-                ErrorFormatter.elaborateToolError(
-                    toolCall.name,
-                    result.error,
-                    result.message
-                )
-
+            // `message` já vem pronta para o usuário; `error` é uma exceção inesperada.
             await message.reply({
-                content: elaboratedError
+                content: result.message ??
+                    ErrorFormatter.elaborateToolError(
+                        toolCall.name,
+                        result.error
+                    )
             })
 
             return
@@ -278,7 +244,8 @@ async function handleToolCall(
         if (result.embed) {
 
             await message.reply({
-                embeds: [result.embed]
+                embeds: [result.embed],
+                files: result.files ?? []
             })
 
             return

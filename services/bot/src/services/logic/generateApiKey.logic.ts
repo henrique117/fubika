@@ -1,4 +1,5 @@
 import { postGenerateApiKey } from "../apiCalls"
+import { getErrorMessage } from "../errorHandler"
 
 export interface GenerateApiKeyResult {
     success: boolean
@@ -16,7 +17,7 @@ export async function executeGenerateApiKey(userId: string, applicationName: str
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

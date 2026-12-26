@@ -1,5 +1,7 @@
+import { AttachmentBuilder } from 'discord.js'
 import { executeUserProfile } from '../logic/userProfile.logic'
 import { userEmbedBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const userProfileTool = {
     type: 'function' as const,
@@ -30,7 +32,7 @@ export const userProfileTool = {
 export async function executeUserProfileTool(
     userId: string,
     params: { username?: string }
-): Promise<{ success: boolean; embed?: any; message?: string; error?: string }> {
+): Promise<{ success: boolean; embed?: any; files?: AttachmentBuilder[]; message?: string; error?: string }> {
     try {
         const result = await executeUserProfile(params.username || null, userId)
 
@@ -41,16 +43,17 @@ export async function executeUserProfileTool(
             }
         }
 
-        const { embed } = await userEmbedBuilder(result.player)
+        const { embed, files } = await userEmbedBuilder(result.player)
 
         return {
             success: true,
-            embed
+            embed,
+            files
         }
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

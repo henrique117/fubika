@@ -1,4 +1,5 @@
 import { getPlayer } from "../apiCalls"
+import { playerErrorMessage, resolvePlayer } from "../../utils/playerTarget"
 
 export interface UserProfileResult {
     success: boolean
@@ -8,20 +9,15 @@ export interface UserProfileResult {
 
 export async function executeUserProfile(username: string | null, userId: string): Promise<UserProfileResult> {
     try {
-        const finalUser = username || userId
-        const player = await getPlayer(finalUser)
+        const player = await getPlayer(resolvePlayer(username, userId))
         return {
             success: true,
             player
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Usuário não encontrado')) {
-            errorMsg = `Player \`${username}\` não encontrado!`
-        }
         return {
             success: false,
-            error: errorMsg
+            error: playerErrorMessage(error, username)
         }
     }
 }

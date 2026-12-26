@@ -1,5 +1,7 @@
+import { AttachmentBuilder } from 'discord.js'
 import { executeRecent } from '../logic/recent.logic'
 import { recentEmbedBuilder, noRecentScoresEmbedBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const recentTool = {
     type: 'function' as const,
@@ -25,7 +27,7 @@ export const recentTool = {
                     type: 'number',
 
                     description:
-                        'Posição na lista de scores recentes (1-200)'
+                        'Posição na lista de scores recentes (1-100)'
                 }
             },
 
@@ -37,7 +39,7 @@ export const recentTool = {
 export async function executeRecentTool(
     userId: string,
     params: { username?: string; index?: number }
-): Promise<{ success: boolean; embed?: any; message?: string; error?: string }> {
+): Promise<{ success: boolean; embed?: any; files?: AttachmentBuilder[]; message?: string; error?: string }> {
     try {
         const result = await executeRecent(params.username || null, userId, params.index || null)
 
@@ -49,10 +51,11 @@ export async function executeRecentTool(
         }
 
         if (!result.hasScores) {
-            const { embed } = await noRecentScoresEmbedBuilder(result.player)
+            const { embed, files } = await noRecentScoresEmbedBuilder(result.player)
             return {
                 success: true,
-                embed
+                embed,
+                files
             }
         }
 
@@ -65,7 +68,7 @@ export async function executeRecentTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

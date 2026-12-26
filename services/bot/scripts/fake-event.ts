@@ -8,11 +8,11 @@
  *   npx tsx --env-file=../../.env scripts/fake-event.ts --type=snipe
  *   npx tsx --env-file=../../.env scripts/fake-event.ts --type=top1 --beatmap=70077
  *
- * PRÉ-REQUISITOS REAIS (achados na auditoria — sem eles o bot não posta nada):
+ * PRÉ-REQUISITOS REAIS (achados na auditoria):
  *
  *   1. O bot chama GET {API_URL}/api/v1/beatmap/<beatmap_id> ao receber o evento
- *      (snipe.ts -> getBeatmap). Se esse id não existir na API, o embed NUNCA é
- *      postado e o erro só aparece no console do bot. Use um --beatmap que exista.
+ *      (snipe.ts -> loadBeatmap). Se a API falhar, o embed sai com os dados do
+ *      próprio evento e o erro aparece no console do bot.
  *
  *   2. O canal GUILD_CONFIG.channels.top_scores precisa estar no cache do bot,
  *      isto é: o bot tem de estar na guild e ver o canal. Em sendTop1Embed a
@@ -222,8 +222,7 @@ async function main() {
             console.warn('⚠️  Nenhum subscriber recebeu o evento: o bot provavelmente não está rodando')
             console.warn('    (ou está ligado em outro Redis). Suba o bot e tente de novo.')
         } else {
-            console.log('ℹ️  Se nada aparecer no Discord, confira os dois pré-requisitos no topo deste arquivo:')
-            console.log(`    o beatmap ${evento.data.beatmap_id} tem de existir na API e o bot tem de ver o canal de top scores.`)
+            console.log('ℹ️  Se nada aparecer no Discord, confira se o bot vê o canal de top scores.')
         }
     } finally {
         await publisher.destroy()

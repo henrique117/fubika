@@ -1,4 +1,4 @@
-import { ChatInputCommandInteraction, Message, PartialGroupDMChannel, TextBasedChannel } from "discord.js"
+import { ChatInputCommandInteraction, Message, MessageCreateOptions, PartialGroupDMChannel, TextBasedChannel, User } from "discord.js"
 import { REGEX } from "../constants"
 
 export async function reply(source: ChatInputCommandInteraction | Message, content: any) {
@@ -8,12 +8,6 @@ export async function reply(source: ChatInputCommandInteraction | Message, conte
     else if (!(source.channel instanceof PartialGroupDMChannel))
         return await source.channel.send(content)
     return
-}
-
-export async function extractBeatmapId(beatmapLink: string): Promise<string> {
-    
-    const parts = beatmapLink.split('/').filter(part => part.trim() !== "")
-    return String(parts[parts.length - 1])
 }
 
 export async function getBeatmapIdFromMessage(msg: Message) {
@@ -77,4 +71,15 @@ export async function fetchLastBeatmapId(channel: TextBasedChannel | null): Prom
     }
 
     return null
+}
+
+/** Envia uma DM. Devolve false se o usuário não aceita mensagens do bot. */
+export async function sendDm(user: User, content: MessageCreateOptions): Promise<boolean> {
+    try {
+        await user.send(content)
+        return true
+    } catch (error) {
+        console.warn(`[DM] Não foi possível enviar para ${user.id}:`, error)
+        return false
+    }
 }

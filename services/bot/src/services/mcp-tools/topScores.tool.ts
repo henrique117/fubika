@@ -1,5 +1,7 @@
+import { AttachmentBuilder } from 'discord.js'
 import { executeTopScores } from '../logic/topScores.logic'
 import { top200EmbedsBuilder, topIndexEmbedBuilder, noIndexScoresEmbedBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const topScoresTool = {
     type: 'function' as const,
@@ -37,7 +39,7 @@ export const topScoresTool = {
 export async function executeTopScoresTool(
     userId: string,
     params: { username?: string; index?: number }
-): Promise<{ success: boolean; embed?: any; message?: string; error?: string }> {
+): Promise<{ success: boolean; embed?: any; files?: AttachmentBuilder[]; message?: string; error?: string }> {
     try {
         const result = await executeTopScores(params.username || null, userId, params.index || null)
 
@@ -49,18 +51,20 @@ export async function executeTopScoresTool(
         }
 
         if (result.index === null) {
-            const { embeds } = await top200EmbedsBuilder(result.player)
+            const { embeds, files } = await top200EmbedsBuilder(result.player)
             return {
                 success: true,
-                embed: embeds[0]
+                embed: embeds[0],
+                files
             }
         }
 
         if (!result.hasScoreAtIndex) {
-            const { embed } = await noIndexScoresEmbedBuilder(result.player)
+            const { embed, files } = await noIndexScoresEmbedBuilder(result.player)
             return {
                 success: true,
-                embed
+                embed,
+                files
             }
         }
 
@@ -74,7 +78,7 @@ export async function executeTopScoresTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

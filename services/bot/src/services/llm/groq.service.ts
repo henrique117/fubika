@@ -1,4 +1,5 @@
-import { groqClient, llmConfig, getSystemPrompt } from '@/config/llm.config'
+import { APIError, RateLimitError } from 'openai'
+import { groqClient, isLlmEnabled, llmConfig, getSystemPrompt } from '@/config/llm.config'
 
 export interface ToolDefinition {
     type: 'function'
@@ -25,34 +26,41 @@ export interface ProcessMessageResult {
     error?: string
 }
 
+const LLM_UNAVAILABLE = 'Não estou conseguindo conversar agora, mas os comandos continuam funcionando! Veja a lista em `/help`.'
 
+async function requestCompletion(messages: Message[], tools: ToolDefinition[]) {
+    const request = () => groqClient.chat.completions.create({
+        ...llmConfig,
+        messages,
+        ...(tools.length > 0 && { tools, tool_choice: 'auto' as const })
+    })
 
-
-
+    try {
+        return await request()
+    } catch (error) {
+        // O modelo às vezes monta uma chamada de ferramenta inválida, e a Groq
+        // recusa com 400. Gerar de novo costuma resolver.
+        if (error instanceof APIError && error.code === 'tool_use_failed') return await request()
+        throw error
+    }
+}
 
 export class GroqService {
-    private baseSystemPrompt: string
+    private customSystemPrompt: string | undefined
 
     constructor(customSystemPrompt?: string) {
-        if (customSystemPrompt) {
-            this.baseSystemPrompt = customSystemPrompt
-        } else {
-            this.baseSystemPrompt = getSystemPrompt()
-        }
+        this.customSystemPrompt = customSystemPrompt
     }
-
-    
-
 
     async processMessage(
         userMessage: string,
         tools: ToolDefinition[],
         userName?: string
     ): Promise<ProcessMessageResult> {
+        if (!isLlmEnabled) return { error: LLM_UNAVAILABLE }
+
         try {
-            const systemPrompt = this.baseSystemPrompt.includes('📋')
-                ? this.baseSystemPrompt 
-                : getSystemPrompt(userName)
+            const systemPrompt = this.customSystemPrompt ?? getSystemPrompt(userName)
 
             const messages: Message[] = [
                 {
@@ -65,14 +73,7 @@ export class GroqService {
                 }
             ]
 
-            const response = await groqClient.chat.completions.create({
-                model: llmConfig.model,
-                temperature: llmConfig.temperature,
-                max_tokens: llmConfig.max_tokens,
-                messages: messages,
-                tools: tools.length > 0 ? tools : undefined,
-                tool_choice: 'auto'
-            })
+            const response = await requestCompletion(messages, tools)
 
             const choice = response.choices[0]
 
@@ -102,26 +103,25 @@ export class GroqService {
             }
 
             
-            const responseText = choice?.message.content || ''
+            const responseText = choice?.message.content?.trim() || 'Não entendi muito bem. Pode explicar de outro jeito?'
 
             return {
                 directResponse: responseText
             }
 
-        } catch (error: any) {
+        } catch (error) {
             console.error('Erro ao processar mensagem com Groq:', error)
 
             return {
-                error: error.message || 'Erro ao processar sua mensagem. Tente novamente mais tarde.'
+                error: error instanceof RateLimitError
+                    ? 'Estou recebendo mensagens demais agora! 😅 Tente de novo em um minuto.'
+                    : LLM_UNAVAILABLE
             }
         }
     }
 
-    
-
-
     setSystemPrompt(prompt: string): void {
-        this.baseSystemPrompt = prompt
+        this.customSystemPrompt = prompt
     }
 }
 

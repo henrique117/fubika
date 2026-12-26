@@ -1,4 +1,7 @@
 import { getBeatmap, getPlayer } from "../apiCalls"
+import { getErrorMessage } from "../errorHandler"
+import { beatmapErrorMessage, extractBeatmapId, INVALID_BEATMAP } from "../../utils/beatmapTarget"
+import { playerErrorMessage, resolvePlayer } from "../../utils/playerTarget"
 
 export interface CompareResult {
     success: boolean
@@ -16,9 +19,23 @@ export async function executeCompare(beatmapId: string | null, username: string 
             }
         }
 
-        const finalUser = username || userId
-        const player = await getPlayer(finalUser.replace(" ", "_").toLowerCase())
-        const beatmap = await getBeatmap(beatmapId)
+        const id = extractBeatmapId(beatmapId)
+        if (!id) {
+            return {
+                success: false,
+                error: INVALID_BEATMAP
+            }
+        }
+
+        // Cada chamada explica o próprio erro: um 404 pode ser do player ou do mapa.
+        const [player, beatmap] = await Promise.all([
+            getPlayer(resolvePlayer(username, userId)).catch(error => {
+                throw new Error(playerErrorMessage(error, username))
+            }),
+            getBeatmap(id).catch(error => {
+                throw new Error(beatmapErrorMessage(error))
+            })
+        ])
 
         return {
             success: true,
@@ -26,15 +43,9 @@ export async function executeCompare(beatmapId: string | null, username: string 
             player
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Usuário não encontrado')) {
-            errorMsg = `Player \`${username}\` não encontrado!`
-        } else if (errorMsg.includes('Not Found')) {
-            errorMsg = 'Beatmap não encontrado!'
-        }
         return {
             success: false,
-            error: errorMsg
+            error: getErrorMessage(error)
         }
     }
 }

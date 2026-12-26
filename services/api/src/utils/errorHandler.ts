@@ -95,6 +95,7 @@ function getStatusName(code: number): string {
         403: "Forbidden",
         404: "Not Found",
         409: "Conflict",
+        413: "Payload Too Large",
         429: "Too Many Requests",
         500: "Internal Server Error",
     };

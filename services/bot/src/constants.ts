@@ -11,6 +11,15 @@ const DOMINIO_ESCAPADO = env.PUBLIC_DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 
 export const beatmapUrl = (beatmapId: string | number): string => `${SITE_URL}/beatmap/${beatmapId}`
 
+export const profileUrl = (playerId: string | number): string => `${SITE_URL}/profile/${playerId}`
+
+// Limites da API do Fubika.
+export const LIMITS = {
+    recentScores: 100,
+    topScores: 200,
+    avatarBytes: 2_000_000
+} as const
+
 export const GUILD_CONFIG = {
     guild_id: "1450592028147712173",
     roles: {

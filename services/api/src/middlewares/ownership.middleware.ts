@@ -15,26 +15,28 @@ export async function authorizeDiscordOwnership(req: FastifyRequest, _res: Fasti
         requestedDiscordId = params.discord_id;
     } else if (body?.discord_id) {
         requestedDiscordId = body.discord_id;
-    } else if (req.isMultipart()) {
-        const data = await req.file();
-        const field = data?.fields.discord_id as { value?: string } | undefined;
-        if (field?.value) {
-            requestedDiscordId = field.value;
-        }
     }
 
     if (!requestedDiscordId) return;
 
+    await assertDiscordOwnership(userAuth.id, requestedDiscordId);
+}
+
+/**
+ * Para rotas multipart, chamar direto do controller: o corpo só pode ser lido uma
+ * vez, então o middleware não tem como conferir o campo antes da rota.
+ */
+export async function assertDiscordOwnership(userId: number, discordId: string) {
     const validMatch = await prisma.users.findFirst({
         where: {
-            id: userAuth.id,
-            discord_id: requestedDiscordId,
+            id: userId,
+            discord_id: discordId,
         },
     });
 
     if (!validMatch) {
         logger.warn(
-            `[Segurança] Tentativa de acesso indevido: User ID ${userAuth.id} -> Discord ID ${requestedDiscordId}`
+            `[Segurança] Tentativa de acesso indevido: User ID ${userId} -> Discord ID ${discordId}`
         );
         throw Errors.Forbidden("Acesso negado. Este Discord ID não pertence à sua conta.");
     }

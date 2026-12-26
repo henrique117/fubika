@@ -1,5 +1,6 @@
 import { executeLeaderboard } from '../logic/leaderboard.logic'
 import { leaderboardEmbedsBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const leaderboardTool = {
     type: 'function' as const,
@@ -28,6 +29,7 @@ export const leaderboardTool = {
 }
 
 export async function executeLeaderboardTool(
+    _userId: string,
     params: { beatmapId: string }
 ): Promise<{ success: boolean; embeds?: any[]; message?: string; error?: string }> {
     try {
@@ -49,7 +51,7 @@ export async function executeLeaderboardTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

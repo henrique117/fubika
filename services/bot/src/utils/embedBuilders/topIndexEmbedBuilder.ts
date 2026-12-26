@@ -31,7 +31,7 @@ export default async function topIndexEmbedBuilder(player: IPlayer, score: IScor
         .setTitle(`${beatmap.title} [${beatmap.diff}] [${beatmap.star_rating.toLocaleString('en-US', options)}★]`)
         .setURL(mapUrl)
         .setColor(COLORS.blue)
-        .setThumbnail(beatmap.thumbnail)
+        .setThumbnail(beatmap.thumbnail || null)
         .setDescription(`
 ### __Personal Best #${index}__
 ${scoreGradeToEmoji(score.grade)} **${displayMods}${tab}${score.score.toLocaleString('en-US')}${tab}${score.acc.toLocaleString('en-US', options)}%**${tab}${time(new Date(score.play_time), TimestampStyles.RelativeTime)}

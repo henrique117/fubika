@@ -8,15 +8,17 @@ import { getModString } from "../../utils/getModString";
 import { hashPassword, verifyPassword } from "../../utils/hash";
 import prisma from "../../utils/prisma";
 import osuApiClient from "../../utils/axios";
+import { fetchOsuBeatmaps } from "../../utils/osuBeatmaps";
 import { checkInvite, useInvite } from "../invite/invite.service";
 import { CreateUserInput, DeleteUserInput, LoginUserInput, PostPfpInput, ScoreQueryInput, ScoreQueryModeInput } from "./user.schema";
 import { ptBR } from "date-fns/locale";
 import { formatDistance } from "date-fns";
 import { calculateLevel } from "../../utils/level";
 import path from "path";
+import { randomUUID } from "crypto";
 import { pipeline } from "stream/promises";
 import fs from "fs";
-import { Errors } from "../../utils/errorHandler";
+import { AppError, Errors } from "../../utils/errorHandler";
 import { env } from "../../config/env";
 import { logger } from "../../utils/logger";
 import {
@@ -76,18 +78,18 @@ const mapOsuApiDataToBeatmap = (data: OsuBeatmap): Omit<IBeatmap, "scores"> => {
     };
 };
 
-const mapProfileScoreWithApiMap = async (row: ProfileScoreRow): Promise<Omit<IScore, "player">> => {
+const mapProfileScore = (
+    row: ProfileScoreRow,
+    osuBeatmap: OsuBeatmap | undefined
+): Omit<IScore, "player"> => {
     let beatmapData: Omit<IBeatmap, "scores">;
 
-    try {
-        const response = await osuApiClient.get<OsuBeatmap>(`/beatmaps/${row.map_id}`);
-
-        if (response.data) {
-            beatmapData = mapOsuApiDataToBeatmap(response.data);
-        } else {
-            throw new Error("Dados vazios");
-        }
-    } catch {
+    if (osuBeatmap) {
+        beatmapData = {
+            ...mapOsuApiDataToBeatmap(osuBeatmap),
+            beatmap_md5: osuBeatmap.checksum ?? row.map_md5,
+        };
+    } else {
         beatmapData = {
             artist: row.artist || "Artista Desconhecido",
             beatmap_id: row.map_id || 0,
@@ -135,6 +137,11 @@ const mapProfileScoreWithApiMap = async (row: ProfileScoreRow): Promise<Omit<ISc
 
         beatmap: beatmapData,
     };
+};
+
+const mapProfileScores = async (rows: ProfileScoreRow[]) => {
+    const osuBeatmaps = await fetchOsuBeatmaps(rows.map((row) => row.map_id));
+    return rows.map((row) => mapProfileScore(row, osuBeatmaps.get(row.map_id)));
 };
 
 export const getPlayerPlaycount = async (player_id: number): Promise<number> => {
@@ -278,9 +285,7 @@ export const getUserStats = async (filter: UserFilter, mode: number = 0): Promis
 
     const totalScoreNumber = Number(userStats.tscore);
 
-    const populatedScores = await Promise.all(
-        topScoresRaw.map((row) => mapProfileScoreWithApiMap(row))
-    );
+    const populatedScores = await mapProfileScores(topScoresRaw);
 
     return {
         id: user.id,
@@ -348,9 +353,7 @@ export const getUserRecent = async (filter: UserFilter, input: ScoreQueryInput) 
         LIMIT ${limit};
     `;
 
-    const populatedScores = await Promise.all(
-        recentScoresRaw.map((row) => mapProfileScoreWithApiMap(row))
-    );
+    const populatedScores = await mapProfileScores(recentScoresRaw);
 
     return populatedScores;
 };
@@ -450,7 +453,7 @@ export const getUserBestOnMap = async (filter: UserFilter, bmap_id: number, inpu
         return null;
     }
 
-    const scoreWithoutPlayer = await mapProfileScoreWithApiMap(bestScoreRaw[0]);
+    const [scoreWithoutPlayer] = await mapProfileScores(bestScoreRaw);
 
     return {
         ...scoreWithoutPlayer,
@@ -524,11 +527,19 @@ export const setUserPfp = async (data: PostPfpInput) => {
     const fileName = `${user.id}.png`;
     const avatarPath = path.join(avatarDir, fileName);
 
+    // Grava à parte e só troca no fim: um envio que falha no meio não estraga a
+    // foto que o jogador já tem.
+    const tempPath = path.join(avatarDir, `.${user.id}-${randomUUID()}.tmp`);
+
     try {
         await pipeline(
             data.avatar.file,
-            fs.createWriteStream(avatarPath)
+            fs.createWriteStream(tempPath)
         );
+
+        if (data.avatar.file.truncated) throw new Error("Arquivo acima do limite");
+
+        fs.renameSync(tempPath, avatarPath);
 
         const now = new Date();
         fs.utimesSync(avatarPath, now, now);
@@ -540,6 +551,13 @@ export const setUserPfp = async (data: PostPfpInput) => {
         };
 
     } catch (err) {
+        fs.rmSync(tempPath, { force: true });
+
+        if (data.avatar.file.truncated) {
+            const limitMb = env.upload.maxFileSizeBytes / 1_000_000;
+            throw new AppError(`A imagem é muito grande. O limite é de ${limitMb} MB.`, 413);
+        }
+
         logger.error({ err }, "Erro no processamento do avatar");
         throw Errors.Internal("Falha ao gravar a imagem de perfil no servidor.");
     }

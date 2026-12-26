@@ -14,7 +14,7 @@ vi.mock('ioredis', () => ({
 
 vi.mock('../src/utils/prisma', () => ({
     default: {
-        users: { findFirst: vi.fn(), update: vi.fn() },
+        users: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
         verification_codes: {
             findFirst: vi.fn(),
             deleteMany: vi.fn(),
@@ -99,6 +99,21 @@ describe('POST /discord/createlink', () => {
             body: JSON.stringify({ discord_id: '123', osu_name: 'testuser' })
         })
         expect(res.statusCode).toBe(409)
+    })
+
+    it('retorna 409 quando o Discord já está vinculado a outra conta', async () => {
+        const prisma = (await import('../src/utils/prisma')).default
+        vi.mocked(prisma.users.findFirst).mockResolvedValueOnce({ id: 10, discord_id: null } as any)
+        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ name: 'OutraConta' } as any)
+
+        const res = await app.inject({
+            method: 'POST', url: '/discord/createlink',
+            headers: { authorization: 'Bearer x', 'content-type': 'application/json' },
+            body: JSON.stringify({ discord_id: '123456789012345678', osu_name: 'Player' })
+        })
+
+        expect(res.statusCode).toBe(409)
+        expect(prisma.$transaction).not.toHaveBeenCalled()
     })
 
     it('normaliza osu_name (case-insensitive, espaços para _)', async () => {

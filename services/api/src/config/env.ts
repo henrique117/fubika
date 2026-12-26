@@ -68,6 +68,8 @@ export const env = {
 
     rateLimit: {
         max: toNumber(process.env.RATE_LIMIT_MAX, 100),
+        // O bot atende o Discord inteiro a partir de um IP só.
+        botMax: toNumber(process.env.RATE_LIMIT_BOT_MAX, 1_000),
         windowMs: toNumber(process.env.RATE_LIMIT_WINDOW_MS, 60_000),
     },
 } as const;

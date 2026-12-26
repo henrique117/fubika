@@ -1,6 +1,8 @@
 import { executeTopScores } from "../../services/logic/topScores.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
 import { reply, top200EmbedsBuilder, embedPagination, topIndexEmbedBuilder, defaultEmbedBuilder, noIndexScoresEmbedBuilder, parseOnlyUsername } from "../../utils/utils.export"
+import { LIMITS } from "../../constants"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -11,12 +13,12 @@ export default {
                 .setDescription('Nick do player')
                 .setRequired(false)
         )
-        .addNumberOption(option =>
+        .addIntegerOption(option =>
             option.setName('index')
                 .setDescription('Ranking da play')
                 .setRequired(false)
                 .setMinValue(1)
-                .setMaxValue(200)
+                .setMaxValue(LIMITS.topScores)
         ),
 
     aliases: ['t'],
@@ -28,7 +30,7 @@ export default {
         await interaction.deferReply()
 
         const username = interaction.options.getString('player')
-        const index = interaction.options.getNumber('index')
+        const index = interaction.options.getInteger('index')
 
         await this.handleTopCommand(interaction, username, index)
     },
@@ -57,14 +59,14 @@ export default {
             }
 
             if (index === null) {
-                const { embeds, attachment } = await top200EmbedsBuilder(result.player)
-                await embedPagination(source, embeds, "", false, 60000, attachment)
+                const { embeds, files } = await top200EmbedsBuilder(result.player)
+                await embedPagination(source, embeds, "", false, 60000, files)
 
             } else if (!result.hasScoreAtIndex) {
-                const { embed, attachment } = await noIndexScoresEmbedBuilder(result.player)
+                const { embed, files } = await noIndexScoresEmbedBuilder(result.player)
                 await reply(source, {
                     embeds: [embed],
-                    files: [attachment]
+                    files
                 })
                 return
 
@@ -75,7 +77,7 @@ export default {
             }
 
         } catch (error) {
-            const embed = await defaultEmbedBuilder(String(error))
+            const embed = await defaultEmbedBuilder(getErrorMessage(error))
             await reply(source, { embeds: [embed] })
         }
     }

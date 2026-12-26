@@ -7,17 +7,22 @@ import { OsuTokenResponse } from "../interfaces/osuApi.interface";
 const client_id = env.osu.clientId;
 const client_secret = env.osu.clientSecret;
 
+// Menor que o tempo que o bot e o site esperam pela resposta da nossa API.
+const OSU_TIMEOUT_MS = 7_000;
+
 let cachedAccessToken: string | null = null;
 let tokenExpirationTime = 0;
 let tokenRequest: Promise<string> | null = null;
 
 const osuAuthClient = axios.create({
     baseURL: "https://osu.ppy.sh/oauth/token",
+    timeout: OSU_TIMEOUT_MS,
     headers: { "Content-Type": "application/json" },
 });
 
 const osuApiClient = axios.create({
     baseURL: "https://osu.ppy.sh/api/v2",
+    timeout: OSU_TIMEOUT_MS,
     headers: {
         "Content-Type": "application/json",
     },
@@ -81,7 +86,8 @@ osuApiClient.interceptors.response.use(
 
         if (status === 401) {
             cachedAccessToken = null;
-            throw Errors.Unauthorized("Sessão com a API oficial expirada. Tente novamente.");
+            // Não é 401: quem perdeu a sessão fomos nós, não quem chamou a nossa API.
+            throw Errors.Internal("Sessão com a API oficial expirada. Tente novamente.");
         }
 
         throw Errors.Internal("O servidor oficial do osu! demorou a responder ou recusou a conexão.");

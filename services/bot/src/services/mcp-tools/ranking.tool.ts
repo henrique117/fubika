@@ -1,5 +1,6 @@
 import { executeRanking } from '../logic/ranking.logic'
 import { rankingEmbedsBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const rankingTool = {
     type: 'function' as const,
@@ -35,6 +36,7 @@ export const rankingTool = {
 }
 
 export async function executeRankingTool(
+    _userId: string,
     params: { gamemode?: string }
 ): Promise<{ success: boolean; embed?: any; message?: string; error?: string }> {
     try {
@@ -57,7 +59,7 @@ export async function executeRankingTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

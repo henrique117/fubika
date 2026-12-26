@@ -1,6 +1,7 @@
 import { executeCompare } from "../../services/logic/compare.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
-import { reply, compareEmbedBuilder, defaultEmbedBuilder, extractBeatmapId, parseCompareArguments, getBeatmapIdFromMessage, fetchLastBeatmapId } from "../../utils/utils.export"
+import { reply, compareEmbedBuilder, defaultEmbedBuilder, parseCompareArguments, getBeatmapIdFromMessage, fetchLastBeatmapId } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -27,11 +28,7 @@ export default {
 
         const username = interaction.options.getString('player')
 
-        const insertedBeatmap = interaction.options.getString('beatmap')
-
-        const beatmapId = (insertedBeatmap?.includes('/'))
-            ? await extractBeatmapId(insertedBeatmap)
-            : insertedBeatmap
+        const beatmapId = interaction.options.getString('beatmap')
 
         await this.handleCompareCommand(interaction, beatmapId, username)
     },
@@ -100,7 +97,7 @@ export default {
             if (String(error).includes('Mapa não encontrado no canal'))
                 message = 'Não foi encontrado nenhum mapa recente no canal!\nForneça o link ou apenas o id do mapa.'
             else
-                message = String(error)
+                message = getErrorMessage(error)
 
             const embed = await defaultEmbedBuilder(message)
 

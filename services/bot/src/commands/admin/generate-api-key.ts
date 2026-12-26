@@ -1,6 +1,7 @@
 import { executeGenerateApiKey } from "../../services/logic/generateApiKey.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from "discord.js"
-import { defaultEmbedBuilder } from "../../utils/utils.export"
+import { defaultEmbedBuilder, sendDm } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -9,6 +10,7 @@ export default {
         .addStringOption(option => 
             option.setName('application-name')
             .setDescription('Nome da aplicação')
+            .setMinLength(3)
             .setRequired(true)
         ),
 
@@ -29,7 +31,12 @@ export default {
 
             const dmEmbed = await defaultEmbedBuilder(`▸**Api key:** ||**${result.key}**||`)
             dmEmbed.setFooter({ text: 'Não compartilhe ela com outras pessoas!'})
-            await interaction.user.send({ embeds: [dmEmbed] })
+
+            // A chave já foi criada: sem DM aberta, ela sai aqui mesmo, só para quem pediu.
+            if (!await sendDm(interaction.user, { embeds: [dmEmbed] })) {
+                await interaction.followUp({ ephemeral: true, embeds: [dmEmbed] })
+                return
+            }
 
             const followUpEmbed = await defaultEmbedBuilder('A api key gerada foi enviada para sua DM!')
             await interaction.followUp({
@@ -38,7 +45,7 @@ export default {
             })
 
         }catch(error){
-            await interaction.followUp(String(error))
+            await interaction.followUp(getErrorMessage(error))
         }
     }
 }

@@ -13,6 +13,7 @@ import {
     helpUserEmbed,
     defaultEmbedBuilder,
 } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -108,7 +109,7 @@ export default {
             await reply(source, { embeds: [embed], allowedMentions: { parse: [] } })
 
         } catch (error) {
-            const message = String(error)
+            const message = getErrorMessage(error)
             const embed = await defaultEmbedBuilder(message)
             await reply(source, { embeds: [embed], allowedMentions: { parse: [] } })
         }

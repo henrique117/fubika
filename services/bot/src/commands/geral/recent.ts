@@ -1,6 +1,8 @@
 import { executeRecent } from "../../services/logic/recent.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
 import { reply, recentEmbedBuilder, noRecentScoresEmbedBuilder, noIndexScoresEmbedBuilder, defaultEmbedBuilder, parseOnlyUsername } from "../../utils/utils.export"
+import { LIMITS } from "../../constants"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -11,12 +13,12 @@ export default {
                 .setDescription('Nick do player')
                 .setRequired(false)
         )
-        .addNumberOption(option =>
+        .addIntegerOption(option =>
             option.setName('index')
                 .setDescription('Posição do score na lista de recentes')
                 .setRequired(false)
                 .setMinValue(1)
-                .setMaxValue(200)
+                .setMaxValue(LIMITS.recentScores)
         ),
 
     aliases: ['r', 'rs'],
@@ -28,7 +30,7 @@ export default {
         await interaction.deferReply()
 
         const username = interaction.options.getString('player')
-        const index = interaction.options.getNumber('index')
+        const index = interaction.options.getInteger('index')
 
         await this.handleRecentCommand(interaction, username, index)
     },
@@ -57,19 +59,19 @@ export default {
             }
 
             if (!result.hasScores) {
-                const { embed, attachment } = await noRecentScoresEmbedBuilder(result.player)
+                const { embed, files } = await noRecentScoresEmbedBuilder(result.player)
                 await reply(source, {
                     embeds: [embed],
-                    files: [attachment]
+                    files
                 })
                 return
             }
 
             if (!result.score && index !== null) {
-                const { embed, attachment } = await noIndexScoresEmbedBuilder(result.player)
+                const { embed, files } = await noIndexScoresEmbedBuilder(result.player)
                 await reply(source, {
                     embeds: [embed],
-                    files: [attachment]
+                    files
                 })
                 return
             }
@@ -78,7 +80,7 @@ export default {
             await reply(source, { embeds: [embed] })
 
         } catch (error) {
-            const embed = await defaultEmbedBuilder(String(error))
+            const embed = await defaultEmbedBuilder(getErrorMessage(error))
             await reply(source, { embeds: [embed] })
         }
     }

@@ -1,4 +1,5 @@
 import { getBeatmap } from "../apiCalls"
+import { beatmapErrorMessage, extractBeatmapId, INVALID_BEATMAP } from "../../utils/beatmapTarget"
 
 export interface LeaderboardResult {
     success: boolean
@@ -15,19 +16,23 @@ export async function executeLeaderboard(beatmapId: string | null): Promise<Lead
             }
         }
 
-        const beatmap = await getBeatmap(beatmapId)
+        const id = extractBeatmapId(beatmapId)
+        if (!id) {
+            return {
+                success: false,
+                error: INVALID_BEATMAP
+            }
+        }
+
+        const beatmap = await getBeatmap(id)
         return {
             success: true,
             beatmap
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Not Found')) {
-            errorMsg = 'Beatmap não encontrado!'
-        }
         return {
             success: false,
-            error: errorMsg
+            error: beatmapErrorMessage(error)
         }
     }
 }

@@ -1,14 +1,15 @@
 import { EmbedBuilder, AttachmentBuilder } from "discord.js"
+import avatarAttachment from "./avatarAttachment"
 import { IPlayer } from "../../interfaces/interfaces.export"
 import { URLS, EMOJIS, COLORS } from "../../constants"
 
-export default async function userEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, attachment: AttachmentBuilder }> {
+export default async function userEmbedBuilder(player: IPlayer): Promise<{ embed: EmbedBuilder, files: AttachmentBuilder[] }> {
 
     const options = {
         maximumFractionDigits: 2
     }
 
-    const avatarAttachment = new AttachmentBuilder(player.pfp, { name: 'profile.png' })
+    const avatar = await avatarAttachment(player)
     const displayLastActivity = player.last_activity === "Online" ? "Online no Fubika" : `Última vez online ${player.last_activity} no Fubika`
     const displayLastActivityIcon = player.last_activity === "Online" ? URLS.greenDot : URLS.redDot
     let displayPlaytime
@@ -26,7 +27,7 @@ export default async function userEmbedBuilder(player: IPlayer): Promise<{ embed
             url: player.url
         })
         .setColor(COLORS.blue)
-        .setThumbnail('attachment://profile.png')
+        .setThumbnail(avatar.thumbnail)
         .setDescription(`
 • **Fubika Rank:** \`#${player.rank}\`
 • **PP:** \`${player.pp.toLocaleString('en-US')}\` • **Acc:** \`${player.acc.toLocaleString('en-US', options)}%\`
@@ -39,5 +40,5 @@ export default async function userEmbedBuilder(player: IPlayer): Promise<{ embed
             iconURL: displayLastActivityIcon
         })
 
-    return { embed, attachment: avatarAttachment }
+    return { embed, files: avatar.files }
 }

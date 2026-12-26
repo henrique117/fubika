@@ -1,15 +1,16 @@
 import { EmbedBuilder, AttachmentBuilder, time, TimestampStyles } from "discord.js"
+import avatarAttachment from "./avatarAttachment"
 import { IPlayer } from "../../interfaces/interfaces.export"
 import { URLS, EMOJIS, COLORS, beatmapUrl } from "../../constants"
 import { scoreGradeToEmoji } from "../utils.export"
 
-export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ embeds: EmbedBuilder[], attachment: AttachmentBuilder }> {
+export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ embeds: EmbedBuilder[], files: AttachmentBuilder[] }> {
     
     const options = {
         maximumFractionDigits: 2
     }
 
-    const avatarAttachment = new AttachmentBuilder(player.pfp, { name: 'profile.png' })
+    const avatar = await avatarAttachment(player)
     const embeds: EmbedBuilder[] = []
     const scoresPerPage = 10
 
@@ -25,7 +26,7 @@ export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ em
             url: player.url
         })
         .setColor(COLORS.blue)
-        .setThumbnail('attachment://profile.png')
+        .setThumbnail(avatar.thumbnail)
         .setDescription('Este player ainda não possui scores!')
         .setFooter({ 
             text: 'Mode: osu!',
@@ -33,7 +34,7 @@ export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ em
         })
 
         embeds.push(embed)
-        return { embeds, attachment: avatarAttachment }
+        return { embeds, files: avatar.files }
     }
 
     for (let i = 0; i < player.top_200.length; i += scoresPerPage) {
@@ -90,7 +91,7 @@ export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ em
             url: player.url
         })
         .setColor(COLORS.blue)
-        .setThumbnail('attachment://profile.png')
+        .setThumbnail(avatar.thumbnail)
         .setDescription(description)
         .setFooter({ 
             text: `Page ${Math.floor(i / scoresPerPage) + 1}/${Math.ceil(player.top_200.length / scoresPerPage)} • Mode: osu!`,
@@ -100,5 +101,5 @@ export default async function top200EmbedsBuilder(player: IPlayer): Promise<{ em
         embeds.push(embed) // Adiciona à lista de embeds
     }
 
-    return { embeds, attachment: avatarAttachment }
+    return { embeds, files: avatar.files }
 }

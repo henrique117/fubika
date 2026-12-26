@@ -27,7 +27,7 @@ export default async function leaderboardEmbedsBuilder(beatmap: IBeatmap): Promi
             url: mapUrl
         })
         .setColor(COLORS.blue)
-        .setThumbnail(beatmap.thumbnail)
+        .setThumbnail(beatmap.thumbnail || null)
         .setDescription(`Ainda não há scores nesse beatmap!${hidden_link}`)
         .setFooter({ 
             text: 'Mode: osu!',
@@ -67,7 +67,7 @@ export default async function leaderboardEmbedsBuilder(beatmap: IBeatmap): Promi
             url: mapUrl
         })
         .setColor(COLORS.blue)
-        .setThumbnail(beatmap.thumbnail)
+        .setThumbnail(beatmap.thumbnail || null)
         .setDescription(`${description}${hidden_link}`)
         .setFooter({ 
             text: `Page ${Math.floor(i / scoresPerPage) + 1}/${Math.ceil(beatmap.scores.length / scoresPerPage)} • Mode: osu!`,

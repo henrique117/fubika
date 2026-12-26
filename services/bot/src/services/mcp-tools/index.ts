@@ -1,3 +1,4 @@
+import { AttachmentBuilder } from 'discord.js'
 import {
     userProfileTool,
     executeUserProfileTool
@@ -43,24 +44,32 @@ export const allTools = [
 
 
 
-export const toolExecutors: Record<string, Function> = {
-    user_profile: (userId: string, params: any) => executeUserProfileTool(userId, params),
-    leaderboard: (params: any) => executeLeaderboardTool(params),
-    ranking: (params: any) => executeRankingTool(params),
-    recent_scores: (userId: string, params: any) => executeRecentTool(userId, params),
-    top_scores: (userId: string, params: any) => executeTopScoresTool(userId, params),
-    compare_scores: (userId: string, params: any) => executeCompareTool(userId, params),
-    help: (params: any) => executeHelpTool(params),
+type ToolExecutor = (userId: string, params: any) => Promise<ToolResult>
+
+export interface ToolResult {
+    success: boolean
+    embed?: any
+    embeds?: any[]
+    files?: AttachmentBuilder[]
+    message?: string
+    error?: string
 }
 
-
-
+const toolExecutors: Record<string, ToolExecutor> = {
+    user_profile: executeUserProfileTool,
+    leaderboard: executeLeaderboardTool,
+    ranking: executeRankingTool,
+    recent_scores: executeRecentTool,
+    top_scores: executeTopScoresTool,
+    compare_scores: executeCompareTool,
+    help: executeHelpTool,
+}
 
 export async function executeTool(
     toolName: string,
     params: any,
-    userId?: string
-): Promise<any> {
+    userId: string
+): Promise<ToolResult> {
     const executor = toolExecutors[toolName]
 
     if (!executor) {
@@ -70,16 +79,6 @@ export async function executeTool(
         }
     }
 
-    try {
-        if (userId) {
-            return await executor(userId, params)
-        } else {
-            return await executor(params)
-        }
-    } catch (error) {
-        return {
-            success: false,
-            error: String(error)
-        }
-    }
+    // Sem argumentos o modelo pode mandar null no lugar de {}.
+    return await executor(userId, params ?? {})
 }

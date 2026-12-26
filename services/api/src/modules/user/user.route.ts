@@ -1,7 +1,6 @@
 import { FastifyInstance } from "fastify";
 import { handleGetMe, handleGetUsersCount, handlePostPfp, handleUserBestOnMapReq, handleUserLogin, handleUserRecentReq, handleUserRegister, handleUserReq, handleGetUserRankHistoryReq, handleDeleteMe } from "./user.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
-import { authorizeDiscordOwnership } from "../../middlewares/ownership.middleware";
 import { 
     GetUserInput, 
     GetUserMapInput, 
@@ -44,7 +43,7 @@ const userRoutes = async (server: FastifyInstance) => {
     }, handleUserLogin);
 
     server.post<{ Body: PostPfpInput }>('/avatar', {
-        preHandler: [authenticate, authorizeDiscordOwnership]
+        preHandler: [authenticate]
     }, handlePostPfp);
 
     server.get('/me', {

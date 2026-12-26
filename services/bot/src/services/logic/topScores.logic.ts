@@ -1,4 +1,6 @@
 import { getPlayer } from "../apiCalls"
+import { LIMITS } from "../../constants"
+import { playerErrorMessage, resolvePlayer } from "../../utils/playerTarget"
 
 export interface TopScoresResult {
     success: boolean
@@ -10,15 +12,14 @@ export interface TopScoresResult {
 
 export async function executeTopScores(username: string | null, userId: string, index: number | null): Promise<TopScoresResult> {
     try {
-        const finalUser = username || userId
-        const player = await getPlayer(finalUser.replace(" ", "_").toLowerCase())
-
-        if (index !== null && (index < 1 || index > 200)) {
+        if (index !== null && (!Number.isInteger(index) || index < 1 || index > LIMITS.topScores)) {
             return {
                 success: false,
-                error: 'Insira um index válido!'
+                error: `Insira um index entre 1 e ${LIMITS.topScores}!`
             }
         }
+
+        const player = await getPlayer(resolvePlayer(username, userId))
 
         if (index !== null && !player.top_200) {
             return {
@@ -44,13 +45,9 @@ export async function executeTopScores(username: string | null, userId: string, 
             hasScoreAtIndex: !!player.top_200
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Usuário não encontrado')) {
-            errorMsg = `Player \`${username}\` não encontrado!`
-        }
         return {
             success: false,
-            error: errorMsg
+            error: playerErrorMessage(error, username)
         }
     }
 }

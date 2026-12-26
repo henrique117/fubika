@@ -1,4 +1,5 @@
 import { postCreateLink } from "../apiCalls"
+import { ApiError, getErrorMessage } from "../errorHandler"
 
 export interface OsuLinkResult {
     success: boolean
@@ -8,21 +9,17 @@ export interface OsuLinkResult {
 
 export async function executeOsuLinkInitiate(userId: string, nick: string): Promise<OsuLinkResult> {
     try {
-        const { message } = await postCreateLink(userId, nick.replace(" ", "_").toLowerCase())
+        const { message } = await postCreateLink(userId, nick.trim())
         return {
             success: true,
             message
         }
     } catch (error) {
-        let errorMsg = String(error)
-        if (errorMsg.includes('Usuário não encontrado')) {
-            errorMsg = `Usuário \`${nick}\` não encontrado!`
-        } else if (errorMsg.includes('usuário já está vinculado')) {
-            errorMsg = `Usuário \`${nick}\` já está vinculado a um Discord!`
-        }
         return {
             success: false,
-            error: errorMsg
+            error: error instanceof ApiError && error.status === 404
+                ? `Usuário \`${nick}\` não encontrado!`
+                : getErrorMessage(error)
         }
     }
 }

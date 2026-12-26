@@ -1,6 +1,7 @@
 import { executeSendInvite } from "../../services/logic/sendInvite.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, MessageFlags } from "discord.js"
-import { defaultEmbedBuilder } from "../../utils/utils.export"
+import { defaultEmbedBuilder, sendDm } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -28,19 +29,24 @@ export default {
 
             const inviteEmbed = await defaultEmbedBuilder(`▸**Chave de acesso:** ||**${result.code}**||`)
             
-            let followUpEmbed
-            const targetUser = interaction.options.getUser('user')
-            if (targetUser === null) {
+            const targetUser = interaction.options.getUser('user') ?? interaction.user
+            const isSelf = targetUser.id === interaction.user.id
 
-                await interaction.user.send({ embeds: [inviteEmbed] })
-                followUpEmbed = await defaultEmbedBuilder(`O código foi enviado para a sua DM!`)
-            
-            }else{
-
-                await targetUser.send({ embeds: [inviteEmbed] })
-                followUpEmbed = await defaultEmbedBuilder(`O código foi enviado para a DM de \`${targetUser.tag}\`!`)
+            // O convite já foi criado: sem DM aberta, ele volta para o admin em vez de se perder.
+            if (!await sendDm(targetUser, { embeds: [inviteEmbed] })) {
+                inviteEmbed.setFooter({
+                    text: isSelf
+                        ? 'Sua DM está fechada, então o código veio por aqui.'
+                        : `Não consegui enviar DM para ${targetUser.tag}. Repasse o código!`
+                })
+                await interaction.followUp({ ephemeral: true, embeds: [inviteEmbed] })
+                return
             }
-            
+
+            const followUpEmbed = await defaultEmbedBuilder(isSelf
+                ? 'O código foi enviado para a sua DM!'
+                : `O código foi enviado para a DM de \`${targetUser.tag}\`!`)
+
             await interaction.followUp({
                 ephemeral: true,
                 embeds: [followUpEmbed]
@@ -48,7 +54,7 @@ export default {
 
         }catch(error){
 
-            await interaction.followUp(String(error))
+            await interaction.followUp(getErrorMessage(error))
         }
     }
 }

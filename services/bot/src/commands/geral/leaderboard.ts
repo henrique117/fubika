@@ -1,6 +1,7 @@
 import { executeLeaderboard } from "../../services/logic/leaderboard.logic"
 import { SlashCommandBuilder, ChatInputCommandInteraction, Message } from "discord.js"
-import { reply, leaderboardEmbedsBuilder, embedPagination, defaultEmbedBuilder, extractBeatmapId, parseOnlyBeatmapId, getBeatmapIdFromMessage, fetchLastBeatmapId } from "../../utils/utils.export"
+import { reply, leaderboardEmbedsBuilder, embedPagination, defaultEmbedBuilder, parseOnlyBeatmapId, getBeatmapIdFromMessage, fetchLastBeatmapId } from "../../utils/utils.export"
+import { getErrorMessage } from "../../services/errorHandler"
 
 export default {
     data: new SlashCommandBuilder()
@@ -20,11 +21,7 @@ export default {
     async execute(interaction: ChatInputCommandInteraction) {
         await interaction.deferReply()
 
-        const insertedBeatmap = interaction.options.getString('beatmap')
-
-        const beatmapId = (insertedBeatmap?.includes('/'))
-            ? await extractBeatmapId(insertedBeatmap)
-            : insertedBeatmap
+        const beatmapId = interaction.options.getString('beatmap')
 
         await this.handleLeaderboardCommand(interaction, beatmapId)
     },
@@ -86,12 +83,10 @@ export default {
 
         } catch (error) {
             let message
-            if (String(error).includes('Not Found'))
-                message = 'Beatmap não encontrado!'
-            else if (String(error).includes('Mapa não encontrado no canal'))
+            if (String(error).includes('Mapa não encontrado no canal'))
                 message = 'Não foi encontrado nenhum mapa recente no canal!\nForneça o link ou apenas o id do mapa.'
             else
-                message = String(error)
+                message = getErrorMessage(error)
 
             const embed = await defaultEmbedBuilder(message)
 

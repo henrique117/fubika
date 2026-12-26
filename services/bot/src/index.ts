@@ -8,6 +8,10 @@ import { iniciarHealthServer } from './health'
 // Falha explícita e cedo: sem token/Redis o bot não tem o que fazer.
 validarEnv(['DISCORD_TOKEN', 'REDIS_URL'])
 
+if (!env.API_KEY) {
+    console.error('⚠️ [env] API_KEY vazia: a API do Fubika vai recusar todas as chamadas do bot (401).')
+}
+
 declare module 'discord.js' {
     export interface Client {
         commands: Collection<string, any>
@@ -78,5 +82,11 @@ if (fs.existsSync(eventsPath)) {
         }
     }
 }
+
+/*
+ * O discord.js encaminha para cá os erros dos handlers assíncronos (ex.: sem
+ * permissão para responder num canal). Sem este listener eles derrubam o processo.
+ */
+client.on('error', error => console.error('[Discord] Erro não tratado:', error))
 
 client.login(env.DISCORD_TOKEN)

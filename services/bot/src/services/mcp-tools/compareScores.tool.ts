@@ -1,5 +1,6 @@
 import { executeCompare } from '../logic/compare.logic'
 import { compareEmbedBuilder } from '../../utils/utils.export'
+import { getErrorMessage } from '../errorHandler'
 
 export const compareTool = {
     type: 'function' as const,
@@ -57,7 +58,7 @@ export async function executeCompareTool(
     } catch (error) {
         return {
             success: false,
-            error: String(error)
+            error: getErrorMessage(error)
         }
     }
 }

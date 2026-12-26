@@ -1,39 +1,38 @@
 import { postChangeAvatar } from "../apiCalls"
 import axios from "axios"
+import { getErrorMessage } from "../errorHandler"
+import { LIMITS } from "../../constants"
 
 export interface ChangeAvatarResult {
     success: boolean
-    buffer?: Buffer
-    contentType?: string
     error?: string
 }
 
-export async function executeChangeAvatar(userId: string, imageUrl: string): Promise<ChangeAvatarResult> {
+export async function executeChangeAvatar(userId: string, imageUrl: string, contentType: string): Promise<ChangeAvatarResult> {
+
+    let image: Buffer
     try {
-        const MAX_SIZE = 2 * 1024 * 1024;
-
-        const response = await axios.get(imageUrl, { responseType: 'arraybuffer' })
-        const buffer = Buffer.from(response.data)
-
-        if (buffer.length > MAX_SIZE) {
-            return {
-                success: false,
-                error: `A imagem é muito grande! O limite é de **2MB**. (A sua tem ${(buffer.length / (1024 * 1024)).toFixed(2)}MB)`
-            }
-        }
-
-        await postChangeAvatar(userId, buffer)
-
-        return {
-            success: true,
-            buffer,
-            contentType: response.headers['content-type']?.toString()
-        }
-    } catch (error: any) {
-        const errorMsg = error.response?.data?.message || 'Erro interno ao processar o upload.'
+        const response = await axios.get(imageUrl, {
+            responseType: 'arraybuffer',
+            timeout: 10000,
+            maxContentLength: LIMITS.avatarBytes
+        })
+        image = Buffer.from(response.data)
+    } catch (error) {
+        console.error('[Avatar] Falha ao baixar a imagem do Discord:', getErrorMessage(error))
         return {
             success: false,
-            error: `Falha ao atualizar avatar: **${errorMsg}**`
+            error: 'Não consegui baixar a imagem do Discord. Tente novamente!'
+        }
+    }
+
+    try {
+        await postChangeAvatar(userId, image, contentType)
+        return { success: true }
+    } catch (error) {
+        return {
+            success: false,
+            error: `Falha ao atualizar avatar: **${getErrorMessage(error)}**`
         }
     }
 }

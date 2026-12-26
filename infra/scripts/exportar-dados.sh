@@ -39,6 +39,26 @@ SAIDA="$(cd -- "$2" && pwd)"
     exit 1
 }
 
+PASTAS=()
+for pasta in avatars replays maps assets; do
+    if [ -d "$ANTIGA/volumes/$pasta" ]; then
+        PASTAS+=("volumes/$pasta")
+    else
+        aviso "volumes/$pasta não existe: ficou de fora"
+    fi
+done
+
+# Disco cheio derrubaria o MySQL que está no ar: só começa se couber tudo com
+# 1 GB de sobra. O tamanho do datadir é um teto folgado para o dump.
+precisa_kb="$( (cd "$ANTIGA" && du -skc volumes/mysql "${PASTAS[@]}") | tail -n 1 | cut -f1)"
+precisa_kb=$((precisa_kb + 1048576))
+livre_kb="$(df -Pk "$SAIDA" | awk 'NR == 2 { print $4 }')"
+info "espaço: até $((precisa_kb / 1024)) MB necessários, $((livre_kb / 1024)) MB livres"
+[ "$livre_kb" -gt "$precisa_kb" ] || {
+    erro "não há espaço livre suficiente em $SAIDA. Nada foi copiado."
+    exit 1
+}
+
 TMP="$(mktemp -d "$SAIDA/.exportando.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -80,20 +100,21 @@ fi
 
 info "copiando os arquivos..."
 mkdir -p "$TMP/volumes"
-for pasta in avatars replays maps assets; do
-    if [ -d "$ANTIGA/volumes/$pasta" ]; then
-        cp -a "$ANTIGA/volumes/$pasta" "$TMP/volumes/$pasta"
-    else
-        aviso "volumes/$pasta não existe: ficou de fora"
-    fi
-done
 # Na stack antiga as screenshots viviam só dentro do container do bancho.
 if ! docker cp -q fubika_bancho:/srv/root/.data/ss "$TMP/volumes/screenshots" 2>/dev/null; then
     aviso "sem screenshots no container do bancho"
 fi
 
 ARQUIVO="$SAIDA/fubika-dados-$(date +%Y%m%d-%H%M).tar"
-tar -C "$TMP" -cf "$ARQUIVO" .
+# Direto da origem, sem cópia intermediária. O tar sai com 1 quando um arquivo muda
+# durante a leitura, o que é esperado com o servidor no ar; 2 ou mais é erro.
+rc=0
+tar -cf "$ARQUIVO" -C "$TMP" . -C "$ANTIGA" "${PASTAS[@]}" || rc=$?
+if [ "$rc" -gt 1 ] || { [ "$rc" -eq 1 ] && [ "$PARAR" -eq 1 ]; }; then
+    rm -f "$ARQUIVO"
+    erro "a cópia dos arquivos falhou"
+    exit 1
+fi
 (cd "$SAIDA" && sha256sum "$(basename "$ARQUIVO")") >"$ARQUIVO.sha256"
 if [ -n "${SUDO_UID:-}" ]; then chown "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$ARQUIVO" "$ARQUIVO.sha256"; fi
 ok "pronto: $ARQUIVO ($(du -h "$ARQUIVO" | cut -f1))"

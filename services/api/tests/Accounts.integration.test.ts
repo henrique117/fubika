@@ -159,8 +159,11 @@ describe('mudanças', () => {
         expect(await verifyPassword('senha nova', user(PLAYER).pw_bcrypt)).toBe(true)
     })
 
-    it('avisa quando o jogo não foi notificado, sem perder a mudança', async () => {
-        publish.mockRejectedValueOnce(new Error('redis fora'))
+    it.each([
+        ['o Redis está fora', () => publish.mockRejectedValueOnce(new Error('redis fora'))],
+        ['o bancho não está ouvindo', () => publish.mockResolvedValueOnce(0)],
+    ])('avisa que o jogo não foi notificado quando %s, sem perder a mudança', async (_caso, falhar) => {
+        falhar()
         const { status, body } = await pedir(ADMIN, 'PATCH', '/10', { name: 'Outronome' })
         expect(status).toBe(200)
         expect(body.game_synced).toBe(false)

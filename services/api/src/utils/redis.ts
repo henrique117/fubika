@@ -39,8 +39,14 @@ export type AccountChange = "name" | "avatar" | "password" | "privileges" | "del
  */
 export const publishAccountChange = async (userId: number, ...changes: AccountChange[]): Promise<boolean> => {
     try {
-        await redis.publish("api:account", JSON.stringify({ user_id: userId, changes }));
-        return true;
+        const listeners = await redis.publish("api:account", JSON.stringify({ user_id: userId, changes }));
+
+        // O Redis não guarda o evento: sem ninguém ouvindo, ele se perde.
+        if (listeners === 0) {
+            logger.warn(`[Redis] O bancho não está ouvindo: conta ${userId} mudou (${changes.join(", ")}) sem ele saber.`);
+        }
+
+        return listeners > 0;
     } catch (err) {
         logger.error({ err }, `[Redis] Falha ao avisar o jogo sobre a conta ${userId}`);
         return false;

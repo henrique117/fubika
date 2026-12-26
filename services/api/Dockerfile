@@ -55,4 +55,9 @@ USER node
 
 EXPOSE 3000
 
+# /ping faz um SELECT 1: prova que a API subiu e que alcança o MySQL.
+# `node -e` porque a imagem slim não tem curl nem wget.
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=2m --start-interval=5s \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.API_PORT || 3000) + '/ping').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
 CMD ["sh", "/usr/local/bin/start.sh"]

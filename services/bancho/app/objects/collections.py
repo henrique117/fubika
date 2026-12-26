@@ -20,6 +20,7 @@ from app.objects.player import Player
 from app.repositories import channels as channels_repo
 from app.repositories import clans as clans_repo
 from app.repositories import users as users_repo
+from app.usecases.passwords import verify_password
 from app.utils import make_safe_name
 
 
@@ -250,20 +251,28 @@ class Players(list[Player]):
     ) -> Player | None:
         """Return a player with a given name & pw_md5, from cache or sql."""
         player = self.get(name=name)
-        if not player:
-            if not sql:
-                return None
-
-            player = await self.get_sql(name=name)
-            if not player:
-                return None
-
-        assert player.pw_bcrypt is not None
-
-        if app.state.cache.bcrypt[player.pw_bcrypt] == pw_md5.encode():
+        if (
+            player is not None
+            and player.pw_bcrypt is not None
+            and await verify_password(pw_md5.encode(), player.pw_bcrypt)
+        ):
             return player
 
-        return None
+        # the safe name stored in sql may differ from the one derived from the
+        # player's name (the website trims it), so a player can be online and
+        # not be found by name. resolve their id the same way the login does.
+        user = await users_repo.fetch_one(name=name, fetch_all_fields=True)
+        if user is None or not await verify_password(
+            pw_md5.encode(),
+            user["pw_bcrypt"].encode(),
+        ):
+            return None
+
+        player = self.get(id=user["id"])
+        if player is None and sql:
+            player = await self.get_sql(id=user["id"])
+
+        return player
 
     def append(self, player: Player) -> None:
         """Append `p` to the list."""

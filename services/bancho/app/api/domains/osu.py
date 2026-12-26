@@ -84,6 +84,42 @@ router = APIRouter(
     default_response_class=Response,
 )
 
+
+def get_login_name_candidates(username: str) -> list[str]:
+    """Return the names a client may be referring to, most likely one first.
+
+    Clients don't always send back the exact name used to log in: names may
+    come url-encoded twice, or without the whitespace around them. The order
+    matters: an exact match must always win over an approximate one.
+    """
+    name = unquote(username)
+    core_name = name.replace("+", " ").strip(" _")
+
+    candidates = [name, name.replace("+", " "), core_name, f" {core_name}"]
+    return [c for c in dict.fromkeys(candidates) if c.strip()]
+
+
+async def authenticate_player(
+    username: str,
+    pw_md5: str,
+    sql: bool = True,
+) -> Player | None:
+    """Return the player with the given credentials, if they are correct.
+
+    When `sql` is false, only players with an active session are returned.
+    """
+    for name in get_login_name_candidates(username):
+        player = await app.state.sessions.players.from_login(
+            name=name,
+            pw_md5=pw_md5,
+            sql=sql,
+        )
+        if player is not None:
+            return player
+
+    return None
+
+
 @cache
 def authenticate_player_session(
     param_function: Callable[..., Any],
@@ -95,55 +131,14 @@ def authenticate_player_session(
         username: str = param_function(..., alias=username_alias),
         pw_md5: str = param_function(..., alias=pw_md5_alias),
     ) -> Player:
-        username = username.strip() if username else ""
-        
-        decoded_name = unquote(username)
-
-        core_name = decoded_name.strip(" _+")
-        
-        names_to_try = [
-            decoded_name,
-            core_name,
-            " " + core_name,
-            "_" + core_name,
-            "+" + core_name,
-        ]
-        
-        if " " in decoded_name:
-            names_to_try.append(decoded_name.replace(" ", "+"))
-            names_to_try.append(decoded_name.replace(" ", "_"))
-        if "_" in decoded_name:
-            names_to_try.append(decoded_name.replace("_", " "))
-            names_to_try.append(decoded_name.replace("_", "+"))
-        if "+" in decoded_name:
-            names_to_try.append(decoded_name.replace("+", " "))
-            names_to_try.append(decoded_name.replace("+", "_"))
-        
-        names_to_try = [name for name in set(names_to_try) if name]
-        
-        for name in names_to_try:
-            player = await app.state.sessions.players.from_login(
-                name=name,
-                pw_md5=pw_md5,
-                sql=True,
+        player = await authenticate_player(username, pw_md5)
+        if player is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=err,
             )
-            if player:
-                return player
 
-        if "@" in decoded_name:
-            from app.repositories import users as users_repo
-            user = await users_repo.fetch_one(email=decoded_name, fetch_all_fields=True)
-            if user:
-                user_pw_hash = user["pw_bcrypt"].encode()
-                if app.state.cache.bcrypt[user_pw_hash] == pw_md5.encode():
-                    player = await app.state.sessions.players.get_sql(id=user["id"])
-                    if player:
-                        return player
-
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=err,
-        )
+        return player
 
     return wrapper
 
@@ -161,19 +156,10 @@ def authenticate_player_session(
 
 @router.post("/web/osu-screenshot.php")
 async def osuScreenshot(
-    username: str = Form(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Form, "u", "p")),
     endpoint_version: int = Form(..., alias="v"),
     screenshot_file: UploadFile = File(..., alias="ss"),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(content=b"Fail", status_code=401)
-
     with memoryview(await screenshot_file.read()) as screenshot_view:
         # png sizes: 1080p: ~300-800kB | 4k: ~1-2mB
         if len(screenshot_view) > (4 * 1024 * 1024):
@@ -212,17 +198,8 @@ async def osuScreenshot(
 
 @router.get("/web/osu-getfriends.php")
 async def osuGetFriends(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return b""
-
     return Response("\n".join(map(str, player.friends)).encode())
 
 
@@ -239,17 +216,8 @@ def bancho_to_osuapi_status(bancho_status: int) -> int:
 @router.post("/web/osu-getbeatmapinfo.php")
 async def osuGetBeatmapInfo(
     form_data: models.OsuBeatmapRequestForm,
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return b""
-
     num_requests = len(form_data.Filenames) + len(form_data.Ids)
     log(f"{player} requested info for {num_requests} maps.", Ansi.LCYAN)
 
@@ -298,17 +266,8 @@ async def osuGetBeatmapInfo(
 
 @router.get("/web/osu-getfavourites.php")
 async def osuGetFavourites(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return b""
-
     favourites = await favourites_repo.fetch_all(userid=player.id)
 
     return Response(
@@ -318,18 +277,9 @@ async def osuGetFavourites(
 
 @router.get("/web/osu-addfavourite.php")
 async def osuAddFavourite(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
     map_set_id: int = Query(..., alias="a"),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(b"Please login first.")
-
     # check if they already have this favourited.
     if await favourites_repo.fetch_one(player.id, map_set_id):
         return Response(b"You've already favourited this beatmap!")
@@ -354,17 +304,8 @@ async def lastFM(
         ),
         alias="b",
     ),
-    username: str = Query(..., alias="us"),
+    player: Player = Depends(authenticate_player_session(Query, "us", "ha")),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(b"-3")
-
     if beatmap_id_or_hidden_flag[0] != "a":
         # not anticheat related, tell the
         # client not to send any more for now.
@@ -455,53 +396,12 @@ DIRECT_MAP_INFO_FMTSTR = (
 
 @router.get("/web/osu-search.php")
 async def osuSearchHandler(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
     ranked_status: int = Query(..., alias="r", ge=0, le=8),
     query: str = Query(..., alias="q"),
     mode: int = Query(..., alias="m", ge=-1, le=3),  # -1 for all
     page_num: int = Query(..., alias="p"),
 ) -> Response:
-    # Bypass Auth with robust name handling
-    decoded_name = unquote(username)
-    
-    # Extract core name (without leading/trailing space/_/+)
-    core_name = decoded_name.strip(" _+")
-    
-    # Generate all possible name variations
-    names_to_try = [
-        decoded_name,              # Original input
-        core_name,                 # Without separators
-        " " + core_name,           # With leading space
-        "_" + core_name,           # With leading underscore
-        "+" + core_name,           # With leading plus
-    ]
-    
-    # Add replacements of separators in the original
-    if " " in decoded_name:
-        names_to_try.append(decoded_name.replace(" ", "+"))
-        names_to_try.append(decoded_name.replace(" ", "_"))
-    if "_" in decoded_name:
-        names_to_try.append(decoded_name.replace("_", " "))
-        names_to_try.append(decoded_name.replace("_", "+"))
-    if "+" in decoded_name:
-        names_to_try.append(decoded_name.replace("+", " "))
-        names_to_try.append(decoded_name.replace("+", "_"))
-    
-    # Remove duplicates and empty strings
-    names_to_try = [name for name in set(names_to_try) if name]
-    
-    player = None
-    for name in names_to_try:
-        player = app.state.sessions.players.get(name=name)
-        if player:
-            break
-        player = await app.state.sessions.players.from_cache_or_sql(name=name)
-        if player:
-            break
-    
-    if not player:
-        return Response(b"-1\nAuth Failed")
-
     params: dict[str, Any] = {"amount": 100, "offset": page_num * 100}
 
     # eventually we could try supporting these,
@@ -582,52 +482,11 @@ async def osuSearchHandler(
 # TODO: video support (needs db change)
 @router.get("/web/osu-search-set.php")
 async def osuSearchSetHandler(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
     map_set_id: int | None = Query(None, alias="s"),
     map_id: int | None = Query(None, alias="b"),
     checksum: str | None = Query(None, alias="c"),
 ) -> Response:
-    # Bypass Auth with robust name handling
-    decoded_name = unquote(username)
-    
-    # Extract core name (without leading/trailing space/_/+)
-    core_name = decoded_name.strip(" _+")
-    
-    # Generate all possible name variations
-    names_to_try = [
-        decoded_name,              # Original input
-        core_name,                 # Without separators
-        " " + core_name,           # With leading space
-        "_" + core_name,           # With leading underscore
-        "+" + core_name,           # With leading plus
-    ]
-    
-    # Add replacements of separators in the original
-    if " " in decoded_name:
-        names_to_try.append(decoded_name.replace(" ", "+"))
-        names_to_try.append(decoded_name.replace(" ", "_"))
-    if "_" in decoded_name:
-        names_to_try.append(decoded_name.replace("_", " "))
-        names_to_try.append(decoded_name.replace("_", "+"))
-    if "+" in decoded_name:
-        names_to_try.append(decoded_name.replace("+", " "))
-        names_to_try.append(decoded_name.replace("+", "_"))
-    
-    # Remove duplicates and empty strings
-    names_to_try = [name for name in set(names_to_try) if name]
-    
-    player = None
-    for name in names_to_try:
-        player = app.state.sessions.players.get(name=name)
-        if player:
-            break
-        player = await app.state.sessions.players.from_cache_or_sql(name=name)
-        if player:
-            break
-    
-    if not player:
-        return Response(b"")
-
     # Since we only need set-specific data, we can basically
     # just do same query with either bid or bsid.
 
@@ -739,16 +598,14 @@ async def osuSubmitModularSelector(
     if not bmap:
         return Response(b"error: beatmap")
 
-    username = score_data[1]
-    if username[-1] == " ":
-        username = username[:-1]
-
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-
-    if not player:
+    # the client appends a space to the username of supporters
+    username = score_data[1].removesuffix(" ")
+    player = await authenticate_player(username, pw_md5, sql=False)
+    if player is None:
+        # wrong credentials, or the player has no active session (e.g. the
+        # server has just restarted). in the latter case, an empty response
+        # makes the client retry the submission once it's logged in again.
+        log(f"Score recusado: {username!r} sem sessão ou senha incorreta.", Ansi.LYELLOW)
         return Response(b"")
 
     score = Score.from_submission(score_data[2:])
@@ -1135,18 +992,10 @@ async def osuSubmitModularSelector(
 
 @router.get("/web/osu-getreplay.php")
 async def getReplay(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
     mode: int = Query(..., alias="m", ge=0, le=3),
     score_id: int = Query(..., alias="c", min=0, max=9_223_372_036_854_775_807),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    # Note: Replay downloads checks can be lenient in private servers
-    
     score = await Score.from_sql(score_id)
     if not score:
         return Response(b"", status_code=404)
@@ -1156,7 +1005,7 @@ async def getReplay(
         return Response(b"", status_code=404)
 
     # increment replay views for this score
-    if score.player is not None and player and player.id != score.player.id:
+    if score.player is not None and player.id != score.player.id:
         app.state.loop.create_task(score.increment_replay_views())  # type: ignore[unused-awaitable]
 
     return FileResponse(file)
@@ -1164,19 +1013,10 @@ async def getReplay(
 
 @router.get("/web/osu-rate.php")
 async def osuRate(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "p")),
     map_md5: str = Query(..., alias="c", min_length=32, max_length=32),
     rating: int | None = Query(None, alias="v", ge=1, le=10),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(b"auth fail")
-
     if rating is None:
         # check if we have the map in our cache;
         # if not, the map probably doesn't exist.
@@ -1422,7 +1262,7 @@ async def getScores(
 
 @router.post("/web/osu-comment.php")
 async def osuComment(
-    username: str = Form(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Form, "u", "p")),
     map_id: int = Form(..., alias="b"),
     map_set_id: int = Form(..., alias="s"),
     score_id: int = Form(..., alias="r", ge=0, le=9_223_372_036_854_775_807),
@@ -1433,14 +1273,6 @@ async def osuComment(
     start_time: int | None = Form(None, alias="starttime"),
     comment: str | None = Form(None, min_length=1, max_length=80),
 ) -> Response:
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(b"")
-
     if action == "get":
         # client is requesting all comments
         comments = await comments_repo.fetch_all_relevant_to_replay(
@@ -1513,18 +1345,9 @@ async def osuComment(
 
 @router.get("/web/osu-markasread.php")
 async def osuMarkAsRead(
-    username: str = Query(..., alias="u"),
+    player: Player = Depends(authenticate_player_session(Query, "u", "h")),
     channel: str = Query(..., min_length=0, max_length=32),
 ) -> Response:
-    # Bypass Auth
-    decoded_name = unquote(username)
-    player = app.state.sessions.players.get(name=decoded_name)
-    if not player:
-        player = await app.state.sessions.players.from_cache_or_sql(name=decoded_name)
-    
-    if not player:
-        return Response(b"")
-
     target_name = unquote(channel)  # TODO: unquote needed?
     if not target_name:
         log(

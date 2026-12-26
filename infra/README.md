@@ -142,6 +142,20 @@ feature ──PR──► develop ──(push)──► build das 5 imagens ─�
   `:prod-<sha>`, e faz o mesmo deploy por SSH no environment `production`
   (com aprovação manual).
 
+No servidor, os dois deploys fazem a mesma sequência
+(`.github/scripts/remote-deploy.sh`):
+
+1. baixam as imagens, acertam o dono das pastas de dados (uid 1000) e aplicam as
+   migrations. Se algo falhar, o deploy para aqui e os containers da aplicação que estão
+   no ar não são trocados;
+2. gravam a `TAG` no `.env` e rodam `up -d`;
+3. esperam todos os serviços ficarem de pé. MySQL, Redis, bancho, API e bot têm health
+   check. O deploy **falha** e mostra o log do serviço se algum ficar `unhealthy`,
+   reiniciar em loop ou não ficar pronto em 5 minutos.
+
+O health check do bot só passa com ele conectado ao Discord: um token inválido ou uma
+queda do Discord também derrubam o deploy.
+
 A mesma imagem vai do staging para a produção. Para isso o front **não** pode ter a
 URL da API embutida no build: `services/web/src/config.ts` deriva tudo de
 `window.location.hostname` em runtime.
@@ -217,6 +231,66 @@ make migrate-deploy alvo=tunnel          # aplica no staging
 `migrate dev` é bloqueado contra o staging pelo próprio script — ele poderia resetar
 o banco.
 
+### Baseline (uma única vez por banco antigo)
+
+Bancos criados pela versão antiga (`prisma db push`), como o de produção, não têm
+histórico de migrations. Neles o `migrate deploy` para com o erro **P3005**.
+`infra/scripts/baseline.sh` compara o banco com o schema daquela versão e, só se
+estiverem idênticos, registra as duas primeiras migrations como já aplicadas. Ele
+escreve apenas na tabela `_prisma_migrations`; as tabelas do Fubika não mudam.
+
+```bash
+infra/scripts/baseline.sh             # só confere, não escreve nada
+infra/scripts/baseline.sh --aplicar   # confere, pede confirmação e registra
+```
+
+Se o banco estiver diferente, o script não altera nada e mostra o SQL da diferença.
+Resolva essa diferença antes de continuar: registrar a migration mesmo assim deixaria a
+API rodando sobre um banco incompleto.
+
+### Primeira subida em produção
+
+Roteiro para trocar a stack antiga (`infra/docker-compose.yml`, containers `fubika_*`)
+pela atual. Ensaie antes com uma cópia do backup.
+
+**Antes do merge em `main`, com a stack antiga no ar (sem queda):**
+
+```bash
+# /caminho/fubika = pasta do repositório no servidor, a que contém volumes/
+
+# 1. backup, copiado também para fora da VM
+docker exec fubika_mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -u root \
+  --single-transaction --quick --routines "$MYSQL_DATABASE"' | gzip > fubika_pre_baseline.sql.gz
+
+# 2. cópia da develop em uma pasta à parte, só para usar o script
+git clone --depth 1 -b develop https://github.com/henrique117/fubika.git ~/fubika-baseline
+cd ~/fubika-baseline
+
+# 3. conferir e, se estiver idêntico, registrar
+#    (se o pull da imagem for negado, faça antes `docker login ghcr.io`)
+export ENV_FILE=/caminho/fubika/infra/.env
+export API_IMAGE=ghcr.io/henrique117/fubika-api:staging
+infra/scripts/baseline.sh
+infra/scripts/baseline.sh --aplicar
+```
+
+A API antiga pode reiniciar depois disso: o `db push` dela não apaga o histórico.
+
+**Na hora da troca (há queda do `down` até o fim do deploy):**
+
+1. Confira que `DEPLOY_PATH`, no environment `production`, é a pasta que contém
+   `volumes/`. Em outra pasta, o MySQL subiria **vazio**.
+2. Crie o `.env` na raiz dessa pasta a partir do `.env.example`, com os mesmos `DB_*` do
+   `infra/.env` e `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`.
+3. Guarde uma cópia: `cp -a infra ~/infra-antiga`. O deploy sobrescreve essa pasta, e
+   ela é necessária para voltar atrás.
+4. Pare a stack antiga: `cd infra && docker compose down` (**sem** `-v`). O deploy se
+   recusa a rodar enquanto o `fubika_mysql` estiver no ar.
+5. Aprove o deploy de produção. Ele mesmo acerta o dono das pastas de dados.
+
+Para voltar atrás: `docker compose down` na raiz, devolva `~/infra-antiga` para `infra/`
+e rode `docker compose up -d` lá dentro.
+
 ---
 
 ## 7. Acesso ao staging (túnel SSH)
@@ -251,7 +325,8 @@ infra/
   mysql/my.cnf               default_authentication_plugin (driver do bancho)
   mysql/init/01_shadow_db.sh shadow DB do Prisma, no primeiro boot
   backup/                    imagem e script do backup diário
-  scripts/                   scripts usados pelo Makefile
+  baseline/                  schema da versão antiga, usado pelo baseline.sh
+  scripts/                   scripts usados pelo Makefile e baseline.sh
 ```
 
 ---
@@ -263,19 +338,24 @@ make env-check                 # .env + compose + quem publica porta
 make ps                        # containers
 make logs svc=api tail=100     # logs de um serviço
 make shell-mysql               # cliente MySQL no container
-docker compose exec api wget -qO- http://127.0.0.1:3000/ping   # saúde da API
+docker inspect -f '{{json .State.Health}}' "$(docker compose ps -q bancho)"   # último health check
 ```
 
 Coisas que já morderam antes:
 
 - **bancho não sobe em banco novo**: ele lê a tabela `startups` no boot, que é criada
   pela migration do Prisma. Em um banco vazio, suba a API primeiro (ela roda
-  `migrate deploy`); o `restart: unless-stopped` do bancho resolve sozinho depois.
-- **permissão nos volumes**: todos os serviços rodam como uid 1000. Diretórios criados
+  `migrate deploy`). Ele também exige o usuário do bot (id 1), criado pelo seed
+  (`make seed`): sem ele o bancho reinicia em loop e o deploy falha.
+- **permissão nos volumes**: bancho, API e backup rodam como uid 1000. Diretórios criados
   pelo Docker nascem como `root`, e aí o bancho quebra no boot ao criar
-  `.data/ss` ou `.data/assets/medals/client`. Use `make dirs` em dev, ou
-  `sudo chown -R 1000:1000 volumes backups` no servidor.
-- **primeiro boot do bancho é lento**: ele baixa ~344 imagens de medalhas de
-  `assets.ppy.sh`, de forma síncrona.
+  `.data/ss` ou `.data/assets/medals/client`. O deploy acerta isso sozinho. Em dev, use
+  `make dirs`. Para acertar à mão no servidor:
+  `sudo chown -R 1000:1000 volumes/{avatars,replays,maps,logs,assets,screenshots} backups`.
+  **Nunca** faça `chown` em `volumes/` inteiro: MySQL, Redis e Caddy têm outros donos, e
+  o MySQL pode não subir mais.
+- **imagens das medalhas faltando**: o bancho baixa ~170 imagens de `assets.ppy.sh`
+  em segundo plano, depois do boot. Se o osu! estiver lento ou fora do ar, ele tenta de
+  novo a cada 10 minutos só o que falta; o andamento aparece em `make logs svc=bancho`.
 - **`init/01_shadow_db.sh` só roda em datadir vazio**: num banco que já existe, crie o
   shadow DB à mão se precisar.

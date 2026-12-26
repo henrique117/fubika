@@ -3,6 +3,7 @@ import path from 'path'
 import fs from 'fs'
 
 import { env, validarEnv } from './config/env.config'
+import { iniciarHealthServer } from './health'
 
 // Falha explícita e cedo: sem token/Redis o bot não tem o que fazer.
 validarEnv(['DISCORD_TOKEN', 'REDIS_URL'])
@@ -33,6 +34,8 @@ const client = new Client({
 })
 
 client.commands = new Collection()
+
+iniciarHealthServer(client)
 
 const foldersPath = path.join(__dirname, 'commands')
 if (!fs.existsSync(foldersPath)) {

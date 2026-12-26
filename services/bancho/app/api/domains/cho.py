@@ -17,7 +17,6 @@ from typing import Literal
 from typing import TypedDict
 from zoneinfo import ZoneInfo
 
-import bcrypt
 from fastapi import APIRouter
 from fastapi import Response
 from fastapi.param_functions import Header
@@ -68,6 +67,7 @@ from app.repositories import ingame_logins as logins_repo
 from app.repositories import mail as mail_repo
 from app.repositories import users as users_repo
 from app.state import services
+from app.usecases.passwords import verify_password
 from app.usecases.performance import ScoreParams
 
 OSU_API_V2_CHANGELOG_URL = "https://osu.ppy.sh/api/v2/changelog"
@@ -612,15 +612,8 @@ async def authenticate(
 
     trusted_hashword = user_info["pw_bcrypt"].encode()
 
-    # in-memory bcrypt lookup cache for performance
-    if trusted_hashword in app.state.cache.bcrypt:  # ~0.01 ms
-        if untrusted_password != app.state.cache.bcrypt[trusted_hashword]:
-            return None
-    else:  # ~200ms
-        if not bcrypt.checkpw(untrusted_password, trusted_hashword):
-            return None
-
-        app.state.cache.bcrypt[trusted_hashword] = untrusted_password
+    if not await verify_password(untrusted_password, trusted_hashword):
+        return None
 
     return user_info
 

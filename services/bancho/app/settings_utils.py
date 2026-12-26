@@ -12,7 +12,7 @@ def read_bool(value: str) -> bool:
 
 
 def read_list(value: str) -> list[str]:
-    return [v.strip() for v in value.split(",")]
+    return [item for v in value.split(",") if (item := v.strip())]
 
 
 def support_deprecated_vars(

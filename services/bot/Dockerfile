@@ -42,5 +42,9 @@ COPY --chown=node:node package.json ./
 
 USER node
 
+# src/health.ts só responde 200 com a conexão do Discord de pé.
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=2m --start-interval=5s \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
+
 # `npm start` = registra os comandos e só então sobe o bot (aborta se falhar).
 CMD ["npm", "start"]

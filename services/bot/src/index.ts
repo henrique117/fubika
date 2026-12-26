@@ -28,6 +28,8 @@ const client = new Client({
 
 client.commands = new Collection()
 
+iniciarHealthServer(client)
+
 const foldersPath = path.join(__dirname, 'commands')
 if (!fs.existsSync(foldersPath)) {
     console.error(`[ERRO CRÍTICO] A pasta 'commands' não foi encontrada em: ${foldersPath}`)
@@ -73,7 +75,5 @@ if (fs.existsSync(eventsPath)) {
         }
     }
 }
-
-iniciarHealthServer(client)
 
 client.login(env.DISCORD_TOKEN)

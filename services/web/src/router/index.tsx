@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
-import { BeatmapPage, ForgotPassPage, GlobalRankingPage, HomePage, HowToConnectPage, LoginPage, NotFoundPage, RedefinePassPage, RegisterPage, ProfilePage, ProfileTopPlays } from '../pages/pages.export'
+import { AdminAccountPage, AdminAccountsPage, BeatmapPage, ForgotPassPage, GlobalRankingPage, HomePage, HowToConnectPage, LoginPage, NotFoundPage, RedefinePassPage, RegisterPage, ProfilePage, ProfileTopPlays } from '../pages/pages.export'
+import AdminRoute from './admin'
 import PrivateRoute from './private'
 
 const ProtectedLayout = () => {
@@ -7,6 +8,14 @@ const ProtectedLayout = () => {
         <PrivateRoute>
             <Outlet />
         </PrivateRoute>
+    )
+}
+
+const AdminLayout = () => {
+    return (
+        <AdminRoute>
+            <Outlet />
+        </AdminRoute>
     )
 }
 
@@ -54,6 +63,19 @@ const router = createBrowserRouter([
             {
                 path: '/beatmap/:id',
                 element: <BeatmapPage />
+            },
+        ]
+    },
+    {
+        element: <AdminLayout />,
+        children: [
+            {
+                path: '/admin',
+                element: <AdminAccountsPage />
+            },
+            {
+                path: '/admin/contas/:id',
+                element: <AdminAccountPage />
             },
         ]
     },

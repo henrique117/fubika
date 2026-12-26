@@ -1,0 +1,108 @@
+.dialog {
+    margin: auto;
+    width: calc(100% - 32px);
+    max-width: 440px;
+    background-color: var(--color-background-dark);
+    border: none;
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    animation: fadeIn 0.25s ease-out both;
+}
+
+.dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 28px;
+}
+
+.title {
+    font-size: 22px;
+    font-weight: bold;
+    text-align: center;
+}
+
+.body {
+    font-size: 15px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+}
+
+.input {
+    width: 100%;
+    height: 45px;
+    background-color: var(--color-background);
+    border: none;
+    border-radius: 50px;
+    padding: 12px 20px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.error {
+    background-color: rgba(255, 102, 102, 0.1);
+    border: 1px solid #ff6666;
+    color: #ff6666;
+    padding: 10px;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 14px;
+}
+
+.actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.actions button {
+    font-family: 'Caviar Dreams', sans-serif;
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--color-branco);
+    border: none;
+    border-radius: 10px;
+    padding: 11px 20px;
+    cursor: pointer;
+    transition: filter 0.2s;
+}
+
+.actions button:hover:not(:disabled) {
+    filter: brightness(0.85);
+}
+
+.actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.dialog button:focus-visible,
+.dialog input:focus-visible {
+    outline: 2px solid var(--color-verde-baitola);
+    outline-offset: 2px;
+}
+
+.actions .cancel {
+    background-color: var(--color-background);
+}
+
+.actions .confirm {
+    background: linear-gradient(var(--color-azul-menos-baitola) 0%, var(--color-roxo-baitola) 100%);
+}
+
+.actions .danger {
+    background-color: #b83232;
+}

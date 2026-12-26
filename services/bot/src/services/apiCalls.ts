@@ -6,7 +6,7 @@ import FormData from "form-data"
 export async function getPlayer(id: string): Promise<IPlayer> {
 
     try {
-        const response = await osuApiClient.get(`user/${id}`)
+        const response = await osuApiClient.get(`user/${encodeURIComponent(id)}`)
 
         return response.data
 
@@ -21,7 +21,7 @@ export async function getPlayer(id: string): Promise<IPlayer> {
 export async function getRecentScores(id: string): Promise<Array<IScore>> {
 
     try {
-        const response = await osuApiClient.get(`user/${id}/recent`)
+        const response = await osuApiClient.get(`user/${encodeURIComponent(id)}/recent`)
 
         return response.data
 
@@ -36,7 +36,7 @@ export async function getRecentScores(id: string): Promise<Array<IScore>> {
 export async function getBeatmap(id: string): Promise<IBeatmap> {
 
     try {
-        const response = await osuApiClient.get(`beatmap/${id}`)
+        const response = await osuApiClient.get(`beatmap/${encodeURIComponent(id)}`)
 
         return response.data
 

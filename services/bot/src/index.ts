@@ -22,7 +22,10 @@ const client = new Client({
         GatewayIntentBits.DirectMessages,
         GatewayIntentBits.DirectMessageReactions,
         GatewayIntentBits.GuildMembers
-    ]
+    ],
+    // O bot repete texto de terceiros (respostas da IA, nomes de jogadores e de
+    // mapas): sem isto, um @everyone nesse texto notificaria o servidor inteiro.
+    allowedMentions: { parse: ['users'], repliedUser: true }
 })
 
 client.commands = new Collection()

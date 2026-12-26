@@ -21,6 +21,7 @@ import { initCronJobs } from "./modules/cron/maintenance.service";
 import { validatorCompiler, serializerCompiler } from "fastify-type-provider-zod";
 import { env, checkJwtSecret } from "./config/env";
 import { logger } from "./utils/logger";
+import { isBotServiceKey } from "./utils/serviceKey";
 
 (BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function (this: bigint) {
     return Number(this);
@@ -61,7 +62,11 @@ async function main() {
     });
 
     await server.register(rateLimit, {
-        max: env.rateLimit.max,
+        max: (req) => {
+            const apiKey = req.headers["x-api-key"];
+            const isBot = typeof apiKey === "string" && isBotServiceKey(apiKey);
+            return isBot ? env.rateLimit.botMax : env.rateLimit.max;
+        },
         timeWindow: env.rateLimit.windowMs,
     });
 

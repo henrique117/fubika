@@ -3,6 +3,7 @@ import { createUser, deleteUser, getUserBestOnMap, getUserRankHistory, getUserRe
 import { CreateUserInput, DeleteUserInput, GetRankHistoryInput, GetUserInput, GetUserMapInput, LoginUserInput, PostPfpInput, postPfpSchema, ScoreQueryInput, ScoreQueryModeInput } from "./user.schema";
 import { Errors } from "../../utils/errorHandler";
 import { env } from "../../config/env";
+import { assertDiscordOwnership } from "../../middlewares/ownership.middleware";
 
 const toSafeName = (name: string) => name.trim().toLowerCase().replace(/ /g, '_');
 
@@ -115,6 +116,11 @@ export const handlePostPfp = async (req: FastifyRequest<{ Body: PostPfpInput }>,
 
     const validatedData = postPfpSchema.parse(payload);
     
+    // O bot troca a foto em nome de quem usou o comando no Discord.
+    if (!req.user.isBot) {
+        await assertDiscordOwnership(req.user.id, validatedData.discord_id);
+    }
+
     const userPfp = await setUserPfp(validatedData);
 
     return res.status(200).send(userPfp);

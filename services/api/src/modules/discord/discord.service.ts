@@ -20,6 +20,15 @@ export const startLinkProcess = async (input: CreateDiscordLink) => {
         throw Errors.Conflict("Esta conta já possui um Discord vinculado.");
     }
 
+    const alreadyLinked = await prisma.users.findUnique({
+        where: { discord_id: input.discord_id },
+        select: { name: true }
+    });
+
+    if (alreadyLinked) {
+        throw Errors.Conflict(`Seu Discord já está vinculado à conta ${alreadyLinked.name}.`);
+    }
+
     const code = crypto.randomBytes(3).toString('hex').toUpperCase();
 
     await prisma.$transaction([

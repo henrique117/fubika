@@ -19,7 +19,7 @@ import {
 import { globalErrorHandler } from "./utils/errorHandler";
 import { initCronJobs } from "./modules/cron/maintenance.service";
 import { validatorCompiler, serializerCompiler } from "fastify-type-provider-zod";
-import { env, DEFAULT_JWT_SECRET } from "./config/env";
+import { env, checkJwtSecret } from "./config/env";
 import { logger } from "./utils/logger";
 
 (BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function (this: bigint) {
@@ -33,6 +33,10 @@ export const server = Fastify({
     connectionTimeout: env.server.connectionTimeoutMs,
     keepAliveTimeout: env.server.keepAliveTimeoutMs,
     requestTimeout: env.server.requestTimeoutMs,
+    // O Caddy fala com a API pela rede privada do Docker e reescreve o
+    // X-Forwarded-For. Só ele é confiável: um cabeçalho vindo de um IP público é
+    // ignorado. Sem isto, todos os visitantes dividem o mesmo limite de acessos.
+    trustProxy: "loopback, uniquelocal",
 });
 
 server.setValidatorCompiler(validatorCompiler);
@@ -41,10 +45,11 @@ server.setSerializerCompiler(serializerCompiler);
 async function main() {
     server.setErrorHandler(globalErrorHandler);
 
-    if (env.isProduction && env.jwtSecret === DEFAULT_JWT_SECRET) {
-        logger.warn(
-            "[Segurança] JWT_SECRET não definido — usando valor padrão. Defina JWT_SECRET em produção."
-        );
+    const jwtSecretWarning = checkJwtSecret(env.jwtSecret, env.isProduction);
+    if (jwtSecretWarning) logger.warn(`[Segurança] ${jwtSecretWarning}`);
+
+    if (!env.botApiKey) {
+        logger.warn("[Segurança] API_KEY não definida: convites, chaves e vínculos pelo bot serão recusados.");
     }
 
     await server.register(helmet, { contentSecurityPolicy: false });
@@ -106,4 +111,7 @@ async function main() {
     }
 }
 
-main();
+main().catch((err) => {
+    logger.fatal({ err }, "Falha ao iniciar a API");
+    process.exit(1);
+});

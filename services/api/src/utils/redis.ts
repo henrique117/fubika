@@ -22,7 +22,7 @@ export const sendIngameMessage = async (userId: number, message: string) => {
 
         await redis.publish("api:notification", payload);
 
-        logger.info(`[Redis] Mensagem enviada para o utilizador ${userId}: "${message}"`);
+        logger.info(`[Redis] Mensagem enviada para o utilizador ${userId}.`);
     } catch (err) {
         logger.error({ err }, `[Redis] Falha ao publicar mensagem para ID ${userId}`);
 

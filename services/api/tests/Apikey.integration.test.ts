@@ -45,7 +45,7 @@ describe('POST /apikey/', () => {
     it('retorna 201 com apikey criada por dev para target válido', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique)
-            .mockResolvedValueOnce({ id: 5, discord_id: '111', is_dev: true } as any)
+            .mockResolvedValueOnce({ id: 5, priv: 1, discord_id: '111', is_dev: true } as any)
             .mockResolvedValueOnce({ id: 10, discord_id: '222', is_dev: false } as any)
         vi.mocked(prisma.api_keys.create).mockResolvedValueOnce({
             id: 1, name: 'TestKey', key: 'fubika_live_abc123def456abc123def456abc123de', owner_id: 10, can_write: false
@@ -54,7 +54,7 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'TestKey' })
         })
 
         expect(res.statusCode).toBe(201)
@@ -65,7 +65,7 @@ describe('POST /apikey/', () => {
     it('apikey gerada tem prefixo fubika_live_ e 32 chars hex', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique)
-            .mockResolvedValueOnce({ id: 5, discord_id: '111', is_dev: true } as any)
+            .mockResolvedValueOnce({ id: 5, priv: 1, discord_id: '111', is_dev: true } as any)
             .mockResolvedValueOnce({ id: 10, discord_id: '222', is_dev: false } as any)
 
         const fakeKey = 'fubika_live_' + 'a'.repeat(32)
@@ -76,7 +76,7 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'TestKey' })
         })
 
         const body = JSON.parse(res.body)
@@ -86,13 +86,13 @@ describe('POST /apikey/', () => {
     it('retorna 403 quando requester não é dev', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({
-            id: 5, discord_id: '111', is_dev: false
+            id: 5, priv: 1, discord_id: '111', is_dev: false
         } as any)
 
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'TestKey' })
         })
         expect(res.statusCode).toBe(403)
     })
@@ -104,7 +104,7 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 999, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'TestKey' })
         })
         expect(res.statusCode).toBe(403)
     })
@@ -112,13 +112,13 @@ describe('POST /apikey/', () => {
     it('retorna 404 quando target não existe', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique)
-            .mockResolvedValueOnce({ id: 5, discord_id: '111', is_dev: true } as any)
+            .mockResolvedValueOnce({ id: 5, priv: 1, discord_id: '111', is_dev: true } as any)
             .mockResolvedValueOnce(null)
 
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 999, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '999', name: 'TestKey' })
         })
         expect(res.statusCode).toBe(404)
     })
@@ -127,16 +127,7 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'AB' })
-        })
-        expect(res.statusCode).toBe(400)
-    })
-
-    it('retorna 400 quando id_req está ausente', async () => {
-        const res = await app.inject({
-            method: 'POST', url: '/apikey/',
-            headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'AB' })
         })
         expect(res.statusCode).toBe(400)
     })
@@ -145,16 +136,16 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, name: 'TestKey' })
+            body: JSON.stringify({ name: 'TestKey' })
         })
         expect(res.statusCode).toBe(400)
     })
 
-    it('retorna 400 para id_req não inteiro (float)', async () => {
+    it('retorna 400 para id_req que não é texto', async () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5.5, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_req: 5.5, id_target: '222', name: 'TestKey' })
         })
         expect(res.statusCode).toBe(400)
     })
@@ -168,29 +159,9 @@ describe('POST /apikey/', () => {
         const res = await app.inject({
             method: 'POST', url: '/apikey/',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'TestKey' })
+            body: JSON.stringify({ id_target: '222', name: 'TestKey' })
         })
         expect(res.statusCode).toBe(401)
-    })
-
-    it('busca requester pelo discord_id como string', async () => {
-        const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.users.findUnique)
-            .mockResolvedValueOnce({ id: 5, discord_id: '123456789', is_dev: true } as any)
-            .mockResolvedValueOnce({ id: 10, discord_id: '987654321', is_dev: false } as any)
-        vi.mocked(prisma.api_keys.create).mockResolvedValueOnce({
-            id: 1, name: 'Key', key: 'fubika_live_' + 'b'.repeat(32), owner_id: 10, can_write: false
-        } as any)
-
-        await app.inject({
-            method: 'POST', url: '/apikey/',
-            headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({ id_req: 5, id_target: 10, name: 'MyKey' })
-        })
-
-        expect(prisma.users.findUnique).toHaveBeenCalledWith(
-            expect.objectContaining({ where: expect.objectContaining({ discord_id: '5' }) })
-        )
     })
 })
 

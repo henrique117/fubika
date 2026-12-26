@@ -53,15 +53,39 @@ Erros de validação de body/query retornam detalhes dos campos:
 A maioria das rotas requer autenticação via um dos dois métodos:
 
 - **JWT (Usuário):** Header `Authorization: Bearer <token>`
-- **API Key (Bot/Script):** Header `x-api-key: <sua_chave>`
+- **API Key (Script):** Header `x-api-key: <sua_chave>`. Chaves com `can_write: false` (o padrão)
+  só fazem leitura (`GET`); nas demais rotas a resposta é `403`.
+- **Chave de serviço (bot do Discord):** o mesmo header, com o valor de `API_KEY` do `.env`. É a única
+  credencial que age em nome de um Discord ID enviado no corpo do pedido. Com qualquer outra, vale
+  sempre a conta autenticada.
+
+A conta é conferida a cada pedido: banida ou restrita recebe `403`, excluída recebe `401`, mesmo com
+um token ainda dentro da validade.
+
+### Configurar a chave do bot
+
+A API e o bot leem a mesma `API_KEY` do `.env` da raiz. Ela não precisa existir na tabela `api_keys`.
+
+1. Gere um valor com `openssl rand -hex 32` e defina `API_KEY` no `.env` do servidor.
+2. Recrie os dois containers: `docker compose up -d api bot`.
+
+Com `API_KEY` vazia a API sobe e registra um aviso, mas nenhum pedido é aceito como sendo do bot.
+Para trocar a chave, repita os dois passos.
+
+### `JWT_SECRET`
+
+Com `NODE_ENV=production`, a API não sobe se `JWT_SECRET` estiver ausente ou com um valor que está no
+repositório. Trocar o segredo encerra todas as sessões abertas.
 
 ---
 
 ## 🚦 Rate Limiting
 
-A API aplica um limite global de requisições por IP (padrão `100/min`, configurável via
+A API aplica um limite global de requisições por IP do visitante (padrão `100/min`, configurável via
 `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS`). As rotas de autenticação (`/login`, `/register`)
 têm um limite mais estrito (`10/min`). Ao exceder, a API responde com `429 Too Many Requests`.
+
+O IP vem do `X-Forwarded-For` escrito pelo Caddy; o cabeçalho só é aceito de endereços de rede privada.
 
 Cabeçalhos de segurança são aplicados via `@fastify/helmet`.
 
@@ -499,10 +523,10 @@ Retorna o leaderboard global paginado.
 
 ## 🤖 Discord — `/api/v1/discord`
 
-**Autenticação:** Não necessária.
+**Autenticação:** Só a chave de serviço do bot.
 
 ### `POST /api/v1/discord/createlink`
-Inicia o vínculo entre conta Discord e conta osu!. Envia um código de 6 caracteres via chat in-game.
+Inicia o vínculo entre conta Discord e conta osu!. Envia um código de 6 caracteres via chat in-game, válido por 10 minutos.
 
 **Body:**
 ```json
@@ -520,7 +544,7 @@ Inicia o vínculo entre conta Discord e conta osu!. Envia um código de 6 caract
 }
 ```
 
-**Erros:** `400` (validação), `404` (usuário osu! não encontrado)
+**Erros:** `400` (validação), `401`, `403` (credencial que não é a do bot), `404` (usuário osu! não encontrado)
 
 ---
 
@@ -543,7 +567,7 @@ Confirma o código recebido in-game e finaliza o vínculo.
 }
 ```
 
-**Erros:** `400` (código inválido ou expirado), `404`
+**Erros:** `400` (código inválido ou expirado), `401`, `403` (credencial que não é a do bot)
 
 ---
 
@@ -552,7 +576,7 @@ Confirma o código recebido in-game e finaliza o vínculo.
 ### `POST /api/v1/invite/create`
 Gera um novo código de convite.
 
-**Autenticação:** Obrigatória + Discord Ownership.
+**Autenticação:** Obrigatória. Quem pede precisa ser admin.
 
 **Body:**
 ```json
@@ -561,7 +585,8 @@ Gera um novo código de convite.
 }
 ```
 
-O campo `id` aceita tanto string (Discord ID) quanto número (ID do jogo).
+O campo `id` é o Discord ID de quem usou o comando e só é usado com a chave de serviço do bot. Com um
+token de usuário ele é opcional e ignorado: o convite é criado pela conta autenticada.
 
 **Resposta `200`:**
 ```json
@@ -584,21 +609,21 @@ O campo `id` aceita tanto string (Discord ID) quanto número (ID do jogo).
 ### `POST /api/v1/key/`
 Gera uma nova API Key vinculada a um usuário alvo.
 
-**Autenticação:** Obrigatória + Discord Ownership.
+**Autenticação:** Obrigatória. Quem pede precisa ser dev.
 
 **Body:**
 ```json
 {
-  "id_req": 5,
-  "id_target": 3,
+  "id_req": "520994132458471438",
+  "id_target": "123456789012345678",
   "name": "MeuBot"
 }
 ```
 
 | Campo | Tipo | Regras |
 |-------|------|--------|
-| `id_req` | número inteiro | ID do jogo de quem solicita |
-| `id_target` | número inteiro | ID do jogo do dono da key |
+| `id_req` | string | Discord ID de quem solicita. Obrigatório com a chave do bot, ignorado nos demais casos |
+| `id_target` | string | Discord ID do dono da key |
 | `name` | string | Mínimo 3 caracteres |
 
 **Resposta `200`:**

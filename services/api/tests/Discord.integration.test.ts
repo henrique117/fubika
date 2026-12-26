@@ -27,7 +27,7 @@ vi.mock('../src/utils/prisma', () => ({
 
 vi.mock('../src/middlewares/auth.middleware', () => ({
     authenticate: vi.fn(async (req: any, _res: any) => {
-        req.user = { id: 5, name: 'testuser' }
+        req.user = { id: 0, name: 'bot', priv: 0, isBot: true }
     })
 }))
 
@@ -222,18 +222,22 @@ describe('POST /discord/checklink', () => {
         expect(res.statusCode).toBe(400)
     })
 
-    it('retorna 400 quando discord_id não bate com o código', async () => {
+    it('só procura códigos do mesmo discord_id e dentro da validade', async () => {
         const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.verification_codes.findFirst).mockResolvedValueOnce({
-            id: 1, osu_id: 5, discord_id: '999', code: 'ABC'
-        } as any)
+        vi.mocked(prisma.verification_codes.findFirst).mockResolvedValueOnce(null)
 
         const res = await app.inject({
             method: 'POST', url: '/discord/checklink',
             headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
             body: JSON.stringify({ discord_id: '111', code: 'ABC' })
         })
+
         expect(res.statusCode).toBe(400)
+        const where = vi.mocked(prisma.verification_codes.findFirst).mock.calls[0][0]!.where as any
+        expect(where).toMatchObject({ code: 'ABC', discord_id: '111' })
+        const idadeMaxima = Date.now() - where.created_at.gte.getTime()
+        expect(idadeMaxima).toBeGreaterThan(9 * 60_000)
+        expect(idadeMaxima).toBeLessThan(11 * 60_000)
     })
 
     it('retorna 400 para body sem code', async () => {

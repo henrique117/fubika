@@ -140,7 +140,7 @@ export async function postGenerateApiKey(id: string, application_name: string) {
 
     try {
         const response = await osuApiClient.post(`key`, {
-            id: id,
+            id_req: id,
             id_target: id,
             name: application_name
         })

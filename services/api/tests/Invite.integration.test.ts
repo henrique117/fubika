@@ -7,7 +7,7 @@ import { checkInvite, useInvite } from '../src/modules/invite/invite.service'
 vi.mock('../src/utils/prisma', () => ({
     default: {
         users: { findUnique: vi.fn() },
-        invites: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }
+        invites: { findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn() }
     }
 }))
 
@@ -48,7 +48,7 @@ describe('POST /invite/create', () => {
     it('retorna 201 com convite criado para admin por id numérico', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({
-            id: 5, is_admin: true
+            id: 5, priv: 1, is_admin: true
         } as any)
         vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce(null)
         vi.mocked(prisma.invites.create).mockResolvedValueOnce({
@@ -69,7 +69,7 @@ describe('POST /invite/create', () => {
     it('retorna 201 com convite criado para admin por discord_id (string)', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({
-            id: 5, is_admin: true
+            id: 5, priv: 1, is_admin: true
         } as any)
         vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce(null)
         vi.mocked(prisma.invites.create).mockResolvedValueOnce({
@@ -89,7 +89,7 @@ describe('POST /invite/create', () => {
     it('retorna 403 quando usuário não é admin', async () => {
         const prisma = (await import('../src/utils/prisma')).default
         vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({
-            id: 5, is_admin: false
+            id: 5, priv: 1, is_admin: false
         } as any)
 
         const res = await app.inject({
@@ -118,7 +118,7 @@ describe('POST /invite/create', () => {
 
     it('retenta geração de código quando há colisão', async () => {
         const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ id: 5, is_admin: true } as any)
+        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ id: 5, priv: 1, is_admin: true } as any)
         vi.mocked(prisma.invites.findUnique)
             .mockResolvedValueOnce({ id: 99 } as any)
             .mockResolvedValueOnce(null)
@@ -137,16 +137,6 @@ describe('POST /invite/create', () => {
         expect(prisma.invites.findUnique).toHaveBeenCalledTimes(2)
     })
 
-    it('retorna 400 para body sem id', async () => {
-        const res = await app.inject({
-            method: 'POST',
-            url: '/invite/create',
-            headers: { authorization: 'Bearer fake_token', 'content-type': 'application/json' },
-            body: JSON.stringify({})
-        })
-        expect(res.statusCode).toBe(400)
-    })
-
     it('retorna 400 para id como objeto', async () => {
         const res = await app.inject({
             method: 'POST',
@@ -162,7 +152,7 @@ describe('POST /invite/create', () => {
         const futureDate = new Date()
         futureDate.setDate(futureDate.getDate() + 7)
 
-        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ id: 5, is_admin: true } as any)
+        vi.mocked(prisma.users.findUnique).mockResolvedValueOnce({ id: 5, priv: 1, is_admin: true } as any)
         vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce(null)
         vi.mocked(prisma.invites.create).mockResolvedValueOnce({
             id: 1, code: 'EXPIRES', expires_at: futureDate, created_by_id: 5, used_by_id: null
@@ -216,38 +206,21 @@ describe('checkInvite (service unit)', () => {
         expect(await checkInvite('EXP')).toBe(false)
     })
 
-    it('usa convite com sucesso e atualiza used_by_id', async () => {
+    it('consome o convite numa única operação condicional', async () => {
         const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce({
-            id: 1, code: 'OK', used_by_id: null, expires_at: new Date(Date.now() + 100000)
-        } as any)
-        vi.mocked(prisma.invites.update).mockResolvedValueOnce({
-            id: 1, code: 'OK', used_by_id: 5
-        } as any)
+        vi.mocked(prisma.invites.updateMany).mockResolvedValueOnce({ count: 1 })
 
-        const result = await useInvite({ code: 'OK', id: 5 })
-        expect(result).toHaveProperty('used_by_id', 5)
+        await useInvite({ code: 'OK', id: 5 })
+
+        expect(prisma.invites.updateMany).toHaveBeenCalledWith({
+            where: { code: 'OK', used_by_id: null, expires_at: { gte: expect.any(Date) } },
+            data: { used_by_id: 5 }
+        })
     })
 
-    it('lança 404 para código inexistente', async () => {
+    it('lança 400 quando o convite não existe, expirou ou já foi usado', async () => {
         const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce(null)
-        await expect(useInvite({ code: 'NOPE', id: 1 })).rejects.toMatchObject({ statusCode: 404 })
-    })
-
-    it('lança 409 para convite já utilizado', async () => {
-        const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce({
-            id: 1, code: 'USED', used_by_id: 3, expires_at: new Date(Date.now() + 100000)
-        } as any)
-        await expect(useInvite({ code: 'USED', id: 5 })).rejects.toMatchObject({ statusCode: 409 })
-    })
-
-    it('lança 400 para convite expirado', async () => {
-        const prisma = (await import('../src/utils/prisma')).default
-        vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce({
-            id: 1, code: 'EXP', used_by_id: null, expires_at: new Date(Date.now() - 1000)
-        } as any)
-        await expect(useInvite({ code: 'EXP', id: 5 })).rejects.toMatchObject({ statusCode: 400 })
+        vi.mocked(prisma.invites.updateMany).mockResolvedValueOnce({ count: 0 })
+        await expect(useInvite({ code: 'NOPE', id: 1 })).rejects.toMatchObject({ statusCode: 400 })
     })
 })

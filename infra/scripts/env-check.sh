@@ -37,6 +37,22 @@ for chave in DB_PASS DB_ROOT_PASS REDIS_PASS JWT_SECRET; do
     esac
 done
 
+# O bot é reconhecido pela API através desta chave.
+[ -n "$(env_get API_KEY)" ] ||
+    aviso "API_KEY está vazia: o bot não consegue falar com a API (gere com: openssl rand -hex 32)"
+
+# Fora do dev a API se recusa a subir com o segredo de exemplo.
+case "$(env_get COMPOSE_FILE)" in
+*prod.yml* | *staging.yml*)
+    case "$(env_get JWT_SECRET)" in
+    troque_este_segredo | fubika_secret_2026)
+        erro "JWT_SECRET é um valor público: a API não sobe com ele (gere com: openssl rand -hex 32)"
+        falhas=$((falhas + 1))
+        ;;
+    esac
+    ;;
+esac
+
 # 4. Coerência entre COMPOSE_FILE e DOMAIN/TLS_OPTS.
 COMPOSE_FILE_VAL="$(env_get COMPOSE_FILE)"
 DOMAIN_VAL="$(env_get DOMAIN)"

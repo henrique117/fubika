@@ -22,7 +22,6 @@ import { logger } from "../../utils/logger";
 import {
     PRIV,
     GAME_MODES,
-    FIRST_INVITE_CODE,
     MIN_PUBLIC_USER_ID,
     ONLINE_THRESHOLD_SECONDS,
 } from "../../config/constants";
@@ -156,26 +155,27 @@ export const createUser = async (input: CreateUserInput) => {
     const safeName = toSafeName(name);
     const hash = await hashPassword(password);
 
-    let user_priv: number = PRIV.NORMAL;
-    if (key === FIRST_INVITE_CODE) user_priv = PRIV.SPECIAL;
+    // Tudo ou nada: se o convite não puder ser consumido, a conta não é criada.
+    const user = await prisma.$transaction(async (tx) => {
+        const created = await tx.users.create({
+            data: {
+                name: name,
+                email: email,
+                pw_bcrypt: hash,
+                safe_name: safeName,
+                country: "br",
+                priv: PRIV.NORMAL,
+                creation_time: Math.floor(Date.now() / 1000),
+                latest_activity: Math.floor(Date.now() / 1000),
+            },
+            select: { id: true, name: true, safe_name: true, email: true },
+        });
 
-    const user = await prisma.users.create({
-        data: {
-            name: name,
-            email: email,
-            pw_bcrypt: hash,
-            safe_name: safeName,
-            country: "br",
-            priv: user_priv,
-            creation_time: Math.floor(Date.now() / 1000),
-            latest_activity: Math.floor(Date.now() / 1000),
-            is_admin: user_priv > PRIV.NORMAL,
-            is_dev: user_priv > PRIV.NORMAL,
-        },
+        await useInvite({ code: key, id: created.id }, tx);
+        await createUserStats(created.id, tx);
+
+        return created;
     });
-
-    if (key !== FIRST_INVITE_CODE) await useInvite({ code: key, id: user.id });
-    await createUserStats(user.id);
 
     return { user };
 };
@@ -204,7 +204,10 @@ export const loginUser = async (input: LoginUserInput): Promise<IPlayer> => {
     return await getUserStats({ id: user.id }, 0);
 };
 
-export const createUserStats = async (playerId: number): Promise<void> => {
+export const createUserStats = async (
+    playerId: number,
+    tx: Prisma.TransactionClient = prisma
+): Promise<void> => {
     const statsData = GAME_MODES.map((mode) => ({
         id: playerId,
         mode: mode,
@@ -212,7 +215,7 @@ export const createUserStats = async (playerId: number): Promise<void> => {
         total_hits: 0, replay_views: 0, xh_count: 0, x_count: 0, sh_count: 0, s_count: 0, a_count: 0,
     }));
 
-    await prisma.stats.createMany({ data: statsData });
+    await tx.stats.createMany({ data: statsData });
 };
 
 type UserFilter = { id: number } | { discord_id: string } | { safe_name: string };

@@ -7,11 +7,12 @@ vi.mock('../src/utils/prisma', () => ({
     default: {
         users: { findUnique: vi.fn(), create: vi.fn(), count: vi.fn(), delete: vi.fn() },
         stats: { findUnique: vi.fn(), createMany: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
-        invites: { findUnique: vi.fn(), update: vi.fn() },
+        invites: { findUnique: vi.fn(), updateMany: vi.fn() },
         scores: { count: vi.fn(), deleteMany: vi.fn() },
         maps: { findFirst: vi.fn() },
         user_rank_history: { findMany: vi.fn() },
-        $queryRaw: vi.fn()
+        $queryRaw: vi.fn(),
+        $transaction: vi.fn()
     }
 }))
 
@@ -79,10 +80,8 @@ describe('POST /user/register', () => {
             id: 1, code: 'VALIDKEY', used_by_id: null, expires_at: new Date(Date.now() + 100000)
         } as any)
         vi.mocked(prisma.users.create).mockResolvedValueOnce({ ...mockUser, id: 10 } as any)
-        vi.mocked(prisma.invites.findUnique).mockResolvedValueOnce({
-            id: 1, code: 'VALIDKEY', used_by_id: null, expires_at: new Date(Date.now() + 100000)
-        } as any)
-        vi.mocked(prisma.invites.update).mockResolvedValueOnce({} as any)
+        vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) => fn(prisma))
+        vi.mocked(prisma.invites.updateMany).mockResolvedValueOnce({ count: 1 })
         vi.mocked(prisma.stats.createMany).mockResolvedValueOnce({ count: 8 })
 
         const res = await app.inject({

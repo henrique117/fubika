@@ -66,15 +66,14 @@ class IPResolver:
         self.cache: MutableMapping[str, IPAddress] = {}
 
     def get_ip(self, headers: Mapping[str, str]) -> IPAddress:
-        """Resolve o endereço IP real considerando Cloudflare, Nginx ou Caddy."""
-        ip_str = headers.get("CF-Connecting-IP")
-        
-        if ip_str is None:
-            forwarded = headers.get("X-Forwarded-For")
-            if forwarded:
-                ip_str = forwarded.split(",")[0].strip()
-            else:
-                ip_str = headers.get("X-Real-IP")
+        """Resolve o endereço IP real do cliente a partir dos cabeçalhos do Caddy.
+
+        Só o X-Real-IP é confiável: o Caddy o sobrescreve com o IP da conexão.
+        Os demais (CF-Connecting-IP, X-Forwarded-For) podem ser enviados pelo
+        próprio cliente. Se um dia houver uma CDN na frente do Caddy, o ajuste
+        é no Caddyfile (`trusted_proxies` + `{client_ip}`), não aqui.
+        """
+        ip_str = headers.get("X-Real-IP")
 
         if not ip_str:
             return ipaddress.ip_address("127.0.0.1")

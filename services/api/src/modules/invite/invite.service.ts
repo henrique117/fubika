@@ -1,24 +1,15 @@
 import { randomBytes } from "crypto";
 import { CheckInviteInput, CreateInviteInput } from "./invite.schema";
+import { FastifyRequest } from "fastify";
+import { Prisma } from "@prisma/client";
 import prisma from "../../utils/prisma";
 import { Errors } from "../../utils/errorHandler";
+import { resolveRequester } from "../../utils/requester";
 
-export const createInvite = async (input: CreateInviteInput) => {
-    let user;
+export const createInvite = async (auth: FastifyRequest["user"], input: CreateInviteInput) => {
+    const user = await resolveRequester(auth, input.id);
 
-    if (typeof input.id === "number") {
-        user = await prisma.users.findUnique({
-            where: { id: input.id },
-            select: { is_admin: true, id: true }
-        });
-    } else {
-        user = await prisma.users.findUnique({
-            where: { discord_id: input.id },
-            select: { is_admin: true, id: true }
-        });
-    }
-
-    if (!user || !user.is_admin) {
+    if (!user.is_admin) {
         throw Errors.Forbidden('Permissão negada: Apenas administradores podem criar convites.');
     }
 
@@ -63,29 +54,21 @@ export const checkInvite = async (input: string) => {
     return true;
 }
 
-export const useInvite = async (input: CheckInviteInput) => {
-    const invite = await prisma.invites.findUnique({
-        where: { code: input.code }
+/**
+ * Consome o convite. A condição vai no próprio UPDATE para que dois cadastros
+ * simultâneos não usem o mesmo convite.
+ */
+export const useInvite = async (input: CheckInviteInput, tx: Prisma.TransactionClient = prisma) => {
+    const { count } = await tx.invites.updateMany({
+        where: {
+            code: input.code,
+            used_by_id: null,
+            expires_at: { gte: new Date() }
+        },
+        data: { used_by_id: input.id }
     });
 
-    if (!invite) {
-        throw Errors.NotFound('Código de convite inválido.');
+    if (count !== 1) {
+        throw Errors.BadRequest("O código de convite é inválido ou já foi utilizado.");
     }
-    
-    if (invite.used_by_id) {
-        throw Errors.Conflict('Este convite já foi utilizado.');
-    }
-
-    if (invite.expires_at < new Date()) {
-        throw Errors.BadRequest('Este convite expirou.');
-    }
-
-    const updatedInvite = await prisma.invites.update({
-        where: { id: invite.id },
-        data: {
-            used_by_id: input.id
-        }
-    });
-
-    return updatedInvite;
 }

@@ -1,13 +1,13 @@
 import z from "zod";
 
+// Discord IDs não cabem com precisão em um number do JavaScript: só texto.
+const discordIdSchema = (error: string) => z.string({ error }).regex(/^\d{1,20}$/, error);
+
 export const createApikeySchema = z.object({
-    id_req: z.number({ 
-        error: "O ID do requerente é obrigatório e deve ser um número" 
-    }).int("O ID deve ser um número inteiro"),
+    // Só vale quando quem chama é o bot; nos demais casos conta a conta autenticada.
+    id_req: discordIdSchema("O Discord ID do requerente deve ser um texto numérico").optional(),
     
-    id_target: z.number({ 
-        error: "O ID de destino é obrigatório e deve ser um número" 
-    }).int("O ID de destino deve ser um número inteiro"),
+    id_target: discordIdSchema("O Discord ID de destino é obrigatório e deve ser um texto numérico"),
     
     name: z.string({ 
         error: "Nome para a key é obrigatório e deve ser um texto" 

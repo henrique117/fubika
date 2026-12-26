@@ -159,6 +159,8 @@ services:
       DOMAIN: ${DOMAIN}
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      # Mesma chave que o bot envia: é por ela que a API reconhece o bot.
+      API_KEY: ${API_KEY}
       OWNER_DISCORD_ID: ${OWNER_DISCORD_ID}
       # OSU_API_KEY (a chave v1) não entra aqui: quem a usa é o bancho.
       # A API fala com a API v2 do osu! via client id/secret.

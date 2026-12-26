@@ -1,7 +1,6 @@
 import { FastifyInstance } from "fastify";
 import { handleApikeyCreate } from "./apikey.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
-import { authorizeDiscordOwnership } from "../../middlewares/ownership.middleware";
 import { createApikeySchema, CreateApikeyInput } from "./apikey.schema";
 
 const apikeyRoutes = async (server: FastifyInstance) => {
@@ -10,8 +9,7 @@ const apikeyRoutes = async (server: FastifyInstance) => {
             body: createApikeySchema
         },
         preHandler: [
-            authenticate,
-            authorizeDiscordOwnership
+            authenticate
         ]
     }, handleApikeyCreate);
 };

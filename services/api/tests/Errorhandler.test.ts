@@ -126,6 +126,23 @@ describe('globalErrorHandler', () => {
         expect(request.log.error).toHaveBeenCalled()
     })
 
+    it('mantém o status de erros 4xx do Fastify, como o limite de acessos', () => {
+        const err = Object.assign(new Error('Rate limit exceeded'), { statusCode: 429 })
+        globalErrorHandler(err as any, request as any, reply as any)
+
+        expect(reply._status).toBe(429)
+        expect(reply._body.error).toBe('Too Many Requests')
+        expect(request.log.error).not.toHaveBeenCalled()
+    })
+
+    it('trata erro de validação do Fastify com status 400', () => {
+        const err = Object.assign(new Error('body/name inválido'), { statusCode: 400, validation: [] })
+        globalErrorHandler(err as any, request as any, reply as any)
+
+        expect(reply._status).toBe(400)
+        expect(reply._body.error).toBe('Validation Error')
+    })
+
     it('trata erros desconhecidos com status 500 genérico', () => {
         globalErrorHandler(new Error('crash inesperado'), request as any, reply as any)
 

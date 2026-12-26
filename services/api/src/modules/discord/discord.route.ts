@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { handleCheckDiscordLink, handleCreateDiscordLink } from "./discord.controller";
 import { authenticate } from "../../middlewares/auth.middleware";
+import { authorizeBot } from "../../middlewares/bot.middleware";
 import { checkDiscordLinkSchema, createDiscordLinkSchema, CheckDiscordLink, CreateDiscordLink } from "./discord.schema";
 
 const discordRoutes = async (server: FastifyInstance) => {
@@ -9,7 +10,8 @@ const discordRoutes = async (server: FastifyInstance) => {
             body: createDiscordLinkSchema
         },
         preHandler: [
-            authenticate
+            authenticate,
+            authorizeBot
         ]
     }, handleCreateDiscordLink);
 
@@ -18,7 +20,8 @@ const discordRoutes = async (server: FastifyInstance) => {
             body: checkDiscordLinkSchema
         },
         preHandler: [
-            authenticate
+            authenticate,
+            authorizeBot
         ]
     }, handleCheckDiscordLink);
 }

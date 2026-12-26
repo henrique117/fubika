@@ -2,7 +2,10 @@ import prisma from "../../utils/prisma";
 import { sendIngameMessage } from "../../utils/redis";
 import { CheckDiscordLink, CreateDiscordLink } from "./discord.schema";
 import crypto from "crypto";
-import { Errors } from "../../utils/errorHandler"; 
+import { Errors } from "../../utils/errorHandler";
+import { DISCORD_LINK_CODE_TTL_MINUTES } from "../../config/constants";
+
+const oldestValidCodeDate = () => new Date(Date.now() - DISCORD_LINK_CODE_TTL_MINUTES * 60_000);
 
 export const startLinkProcess = async (input: CreateDiscordLink) => {
     const user = await prisma.users.findFirst({
@@ -21,7 +24,12 @@ export const startLinkProcess = async (input: CreateDiscordLink) => {
 
     await prisma.$transaction([
         prisma.verification_codes.deleteMany({
-            where: { discord_id: input.discord_id }
+            where: {
+                OR: [
+                    { discord_id: input.discord_id },
+                    { created_at: { lt: oldestValidCodeDate() } }
+                ]
+            }
         }),
 
         prisma.verification_codes.create({
@@ -33,7 +41,7 @@ export const startLinkProcess = async (input: CreateDiscordLink) => {
         })
     ]);
 
-    await sendIngameMessage(user.id, `Seu código de verificação é: ${code}`);
+    await sendIngameMessage(user.id, `Seu código de verificação é: ${code} (vale por ${DISCORD_LINK_CODE_TTL_MINUTES} minutos)`);
 
     return { 
         success: true, 
@@ -44,11 +52,13 @@ export const startLinkProcess = async (input: CreateDiscordLink) => {
 export const finishLinkProcess = async (input: CheckDiscordLink) => {
     const code = await prisma.verification_codes.findFirst({
         where: {
-            code: input.code
+            code: input.code,
+            discord_id: input.discord_id,
+            created_at: { gte: oldestValidCodeDate() }
         }
     });
 
-    if (!code || code.discord_id != input.discord_id) {
+    if (!code) {
         throw Errors.BadRequest("O código inserido é inválido ou expirou.");
     }
 

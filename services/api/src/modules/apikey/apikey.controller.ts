@@ -6,7 +6,7 @@ export const handleApikeyCreate = async (
     req: FastifyRequest<{ Body: CreateApikeyInput }>, 
     res: FastifyReply
 ) => {
-    const apiKeyData = await createApikey(req.body);
+    const apiKeyData = await createApikey(req.user, req.body);
 
     return res.code(201).send(apiKeyData);
 };

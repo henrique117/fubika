@@ -63,6 +63,18 @@ export const globalErrorHandler = (
         });
     }
 
+    // Erros 4xx do próprio Fastify e dos plugins: validação, limite de acessos,
+    // corpo grande demais. São do cliente, não do servidor.
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+        return reply.status(error.statusCode).send({
+            error: error.validation ? "Validation Error" : getStatusName(error.statusCode),
+            message:
+                error.statusCode === 429
+                    ? "Muitas requisições. Aguarde um pouco e tente novamente."
+                    : error.message,
+        });
+    }
+
     request.log.error({
         err: error,
         msg: `[500 Unhandled] ${error?.message ?? "Erro desconhecido"}`,
@@ -83,6 +95,7 @@ function getStatusName(code: number): string {
         403: "Forbidden",
         404: "Not Found",
         409: "Conflict",
+        429: "Too Many Requests",
         500: "Internal Server Error",
     };
     return map[code] || "Error";

@@ -1,19 +1,19 @@
+import { FastifyRequest } from "fastify";
 import prisma from "../../utils/prisma";
 import { randomBytes } from "crypto";
 import { CreateApikeyInput } from "./apikey.schema";
 import { Errors } from "../../utils/errorHandler";
+import { resolveRequester } from "../../utils/requester";
 
-export const createApikey = async (input: CreateApikeyInput) => {
-    const requester = await prisma.users.findUnique({
-        where: { discord_id: input.id_req.toString() }
-    });
+export const createApikey = async (auth: FastifyRequest["user"], input: CreateApikeyInput) => {
+    const requester = await resolveRequester(auth, input.id_req);
 
-    if (!requester || !requester.is_dev) {
+    if (!requester.is_dev) {
         throw Errors.Forbidden("Você não tem permissão para gerar chaves de API.");
     }
 
     const target = await prisma.users.findUnique({
-        where: { discord_id: input.id_target.toString() }
+        where: { discord_id: input.id_target }
     });
 
     if (!target) {

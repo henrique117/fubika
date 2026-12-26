@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import re
 import struct
 import time
@@ -40,6 +41,7 @@ from app.logging import Ansi
 from app.logging import get_timestamp
 from app.logging import log
 from app.logging import magnitude_fmt_time
+from app.login_throttle import login_throttle
 from app.objects.beatmap import Beatmap
 from app.objects.beatmap import ensure_osu_file_is_available
 from app.objects.channel import Channel
@@ -134,9 +136,9 @@ async def bancho_view_online_users() -> Response:
 <!DOCTYPE html>
 <body style="font-family: monospace;  white-space: pre-wrap;"><a href="/">back</a>
 users:
-{new_line.join([f"({p.id:>{id_max_length}}): {p.safe_name}" for p in players])}
+{new_line.join([f"({p.id:>{id_max_length}}): {html.escape(p.safe_name)}" for p in players])}
 bots:
-{new_line.join(f"({p.id:>{id_max_length}}): {p.safe_name}" for p in bots)}
+{new_line.join(f"({p.id:>{id_max_length}}): {html.escape(p.safe_name)}" for p in bots)}
 </body>
 </html>""",
     )
@@ -167,11 +169,11 @@ async def bancho_view_matches() -> Response:
 <body style="font-family: monospace;  white-space: pre-wrap;"><a href="/">back</a>
 matches:
 {new_line.join(
-    f'''{(ON_GOING if m.in_progress else IDLE):<{max_status_length}} ({m.id:>{match_id_max_length}}): {m.name}
+    f'''{(ON_GOING if m.in_progress else IDLE):<{max_status_length}} ({m.id:>{match_id_max_length}}): {html.escape(m.name)}
 -- '''
     + f"{new_line}-- ".join([
-        f'{BEATMAP:<{max_properties_length}}: {m.map_name}',
-        f'{HOST:<{max_properties_length}}: <{m.host.id}> {m.host.safe_name}'
+        f'{BEATMAP:<{max_properties_length}}: {html.escape(m.map_name)}',
+        f'{HOST:<{max_properties_length}}: <{m.host.id}> {html.escape(m.host.safe_name)}'
     ]) for m in matches
 )}
 </body>
@@ -687,6 +689,32 @@ async def handle_osu_login_request(
 
     login_time = time.time()
 
+    if not login_throttle.try_acquire(str(ip), login_data["username"]):
+        return {
+            "osu_token": "too-many-attempts",
+            "response_body": (
+                app.packets.notification(
+                    f"{BASE_DOMAIN}: Muitas tentativas de login. "
+                    "Aguarde alguns minutos e tente novamente.",
+                )
+                + app.packets.login_reply(LoginFailureReason.AUTHENTICATION_FAILED)
+            ),
+        }
+
+    # a senha é conferida antes de mexer na sessão existente: senão qualquer
+    # pessoa derrubaria um jogador sabendo só o nome dele.
+    user_info = await authenticate(login_data["username"], login_data["password_md5"])
+    if user_info is None:
+        return {
+            "osu_token": "incorrect-credentials",
+            "response_body": (
+                app.packets.notification(f"{BASE_DOMAIN}: Incorrect credentials")
+                + app.packets.login_reply(LoginFailureReason.AUTHENTICATION_FAILED)
+            ),
+        }
+
+    login_throttle.release(str(ip), login_data["username"])
+
     # disallow multiple sessions from a single user
     # with the exception of tourney spectator clients
     player = app.state.sessions.players.get(name=login_data["username"])
@@ -704,16 +732,6 @@ async def handle_osu_login_request(
             # session is not active; replace it
             player.logout()
             del player
-
-    user_info = await authenticate(login_data["username"], login_data["password_md5"])
-    if user_info is None:
-        return {
-            "osu_token": "incorrect-credentials",
-            "response_body": (
-                app.packets.notification(f"{BASE_DOMAIN}: Incorrect credentials")
-                + app.packets.login_reply(LoginFailureReason.AUTHENTICATION_FAILED)
-            ),
-        }
 
     if osu_version.stream is OsuStream.TOURNEY and not (
         user_info["priv"] & Privileges.DONATOR

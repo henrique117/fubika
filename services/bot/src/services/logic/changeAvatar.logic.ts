@@ -27,7 +27,7 @@ export async function executeChangeAvatar(userId: string, imageUrl: string): Pro
         return {
             success: true,
             buffer,
-            contentType: response.headers['content-type']
+            contentType: response.headers['content-type']?.toString()
         }
     } catch (error: any) {
         const errorMsg = error.response?.data?.message || 'Erro interno ao processar o upload.'

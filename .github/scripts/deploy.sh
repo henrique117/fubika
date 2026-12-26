@@ -143,6 +143,11 @@ rsync -rlptz --delete --no-perms --chmod=F644,D755 \
 # Assim nada secreto aparece em argv (visível por `ps` no servidor) nem é
 # gravado em arquivo. `%q` é a citação do próprio bash, segura para qualquer
 # valor.
+#
+# O corpo vai dentro de `{ ... } </dev/null` porque o bash lê o script do stdin
+# aos poucos: um `docker compose exec/run` herdaria esse stdin e engoliria o
+# resto do script, e o bash sairia com 0 sem rodar as checagens seguintes. Com
+# as chaves, o bash precisa ler tudo antes de executar a primeira linha.
 echo "==> Executando o deploy em $SSH_USER@$SSH_HOST:$DEPLOY_PATH (TAG=$TAG)"
 {
   printf '# variáveis injetadas por .github/scripts/deploy.sh\n'
@@ -150,7 +155,9 @@ echo "==> Executando o deploy em $SSH_USER@$SSH_HOST:$DEPLOY_PATH (TAG=$TAG)"
   printf 'TAG=%q\n' "$TAG"
   printf 'GHCR_USER=%q\n' "$GHCR_USER"
   printf 'GHCR_TOKEN=%q\n' "$GHCR_TOKEN"
+  printf '{\n'
   cat "$SCRIPT_DIR/remote-deploy.sh"
+  printf '\nexit 0\n} </dev/null\n'
 } | ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" 'bash -s'
 
 echo "==> Deploy concluído (TAG=$TAG)"

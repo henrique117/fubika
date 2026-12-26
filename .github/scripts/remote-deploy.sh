@@ -44,7 +44,49 @@ limpar() {
 }
 trap limpar EXIT
 
-# ------------------------------------------------------- 1. TAG no .env ---
+# ------------------------------------------------------ 0. stack antiga ---
+# A stack anterior (infra/docker-compose.yml, com container_name fixo) usa as
+# mesmas portas e o mesmo datadir do MySQL. As duas não podem rodar juntas.
+if [ -n "$(docker ps -q --filter 'name=^/?fubika_mysql$')" ]; then
+  echo "a stack antiga (fubika_mysql) ainda está no ar neste servidor." >&2
+  echo "Siga infra/README.md, seção 'Primeira subida em produção'." >&2
+  exit 1
+fi
+
+# ------------------------------------------------------------ 1. imagens ---
+# A variável exportada vence a TAG do .env, que só é gravada depois que as
+# migrations passam: se algo falhar até lá, o .env continua na versão no ar.
+export TAG
+
+echo "==> Login no GHCR"
+# printf é builtin: o token não passa por argv de processo nenhum.
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+echo "==> docker compose pull"
+docker compose pull
+
+# --------------------------------------------------------- 2. migrations ---
+# Antes de trocar os containers: se uma migration falhar, o deploy para aqui e
+# a API antiga continua atendendo. O start.sh da API repete o comando no boot,
+# e aí já não há nada a aplicar.
+echo "==> Subindo MySQL e Redis"
+docker compose up -d --wait --wait-timeout 180 mysql redis
+
+echo "==> Aplicando migrations"
+if ! migrate_log="$(docker compose run --rm --no-deps -T api npx prisma migrate deploy 2>&1)"; then
+  printf '%s\n' "$migrate_log" >&2
+  case "$migrate_log" in
+    *P3005*)
+      echo "::error::o banco existe mas não tem histórico de migrations (P3005)." >&2
+      echo "Rode o baseline uma única vez: infra/README.md, seção 'Baseline'." >&2
+      ;;
+  esac
+  echo "deploy interrompido antes de trocar os containers da aplicação" >&2
+  exit 1
+fi
+printf '%s\n' "$migrate_log"
+
+# ------------------------------------------------------- 3. TAG no .env ---
 # O .env do servidor é a fonte dos segredos e é mantido à mão: aqui só a linha
 # TAG= é tocada, de forma idempotente (substitui se existe, acrescenta se não).
 echo "==> Gravando TAG=$TAG no .env"
@@ -73,54 +115,90 @@ fi
 cat "$env_tmp" >.env
 rm -f "$env_tmp"
 
-# ------------------------------------------------------------ 2. imagens ---
-echo "==> Login no GHCR"
-# printf é builtin: o token não passa por argv de processo nenhum.
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-
-echo "==> docker compose pull"
-docker compose pull
-
+# ------------------------------------------------------------- 4. subida ---
 echo "==> docker compose up -d --remove-orphans"
 docker compose up -d --remove-orphans
 
 echo "==> Limpando imagens órfãs"
 docker image prune -f
 
-# ------------------------------------------------------------- 3. saúde ---
-echo "==> Estado dos serviços"
-docker compose ps
+# -------------------------------------------------------------- 5. saúde ---
+# Todo serviço precisa estar `running` e, se a imagem tem health check (mysql,
+# redis, bancho, api e bot), `healthy`. O prazo cobre o primeiro boot do bancho,
+# que baixa as medalhas. Quem entra em loop de restart falha bem antes disso.
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-660}"
+MAX_RESTARTS=5
 
-# O /ping da API faz um SELECT 1 no MySQL, então um ping OK prova de uma vez
-# que a API subiu e que ela alcança o banco. `node -e` porque a imagem é
-# node:20-slim e não tem curl nem wget; o fetch global existe desde o Node 18.
-echo "==> Aguardando a API responder /ping"
-ping_ok=0
-for _ in $(seq 1 30); do
-  if docker compose exec -T api \
-    node -e "fetch('http://127.0.0.1:3000/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
-    >/dev/null 2>&1; then
-    ping_ok=1
-    break
+# "<status> <health> <restarts>" do container do serviço.
+estado() {
+  local id
+  id="$(docker compose ps -a -q "$1" | head -n 1)"
+  if [ -z "$id" ]; then
+    echo "ausente - 0"
+    return
+  fi
+  docker inspect -f \
+    '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}} {{.RestartCount}}' \
+    "$id" 2>/dev/null || echo "ausente - 0"
+}
+
+falhar() {
+  echo "::error::deploy com falha: $1" >&2
+  docker compose ps -a >&2 || true
+  shift
+  for servico in "$@"; do
+    echo "--- últimas linhas do log: $servico" >&2
+    docker compose logs --no-color --tail 60 "$servico" >&2 || true
+  done
+  exit 1
+}
+
+mapfile -t servicos < <(docker compose config --services)
+[ "${#servicos[@]}" -gt 0 ] || falhar "docker compose não listou nenhum serviço"
+
+# O contador de restarts sobrevive em containers que não foram recriados, então
+# o que vale é a diferença desde agora.
+declare -A restarts_iniciais
+for s in "${servicos[@]}"; do
+  read -r _ _ restarts_iniciais["$s"] <<<"$(estado "$s")"
+done
+
+echo "==> Aguardando os serviços ficarem saudáveis (até ${HEALTH_TIMEOUT}s)"
+inicio=$SECONDS
+estaveis=0
+anterior=""
+while :; do
+  pendentes=()
+  retrato=""
+  for s in "${servicos[@]}"; do
+    read -r status health restarts <<<"$(estado "$s")"
+    retrato+="$s=$restarts "
+    if [ $((restarts - restarts_iniciais["$s"])) -ge "$MAX_RESTARTS" ]; then
+      falhar "$s está reiniciando em loop" "$s"
+    fi
+    if [ "$health" = unhealthy ]; then
+      falhar "$s está unhealthy" "$s"
+    fi
+    if [ "$status" != running ] || { [ "$health" != healthy ] && [ "$health" != - ]; }; then
+      pendentes+=("$s")
+    fi
+  done
+
+  # Serviço sem health check em loop de restart aparece como `running` entre uma
+  # queda e outra: só vale depois de 4 leituras seguidas sem restart novo.
+  if [ "${#pendentes[@]}" -eq 0 ] && { [ "$estaveis" -eq 0 ] || [ "$retrato" = "$anterior" ]; }; then
+    estaveis=$((estaveis + 1))
+    [ "$estaveis" -ge 4 ] && break
+  else
+    estaveis=0
+  fi
+  anterior="$retrato"
+
+  if [ $((SECONDS - inicio)) -ge "$HEALTH_TIMEOUT" ]; then
+    falhar "sem ficar saudável em ${HEALTH_TIMEOUT}s: ${pendentes[*]:-instável}" "${pendentes[@]}"
   fi
   sleep 5
 done
 
-if [ "$ping_ok" -ne 1 ]; then
-  echo "a API não respondeu /ping em ~150s — últimas linhas do log:" >&2
-  docker compose logs --tail 60 api >&2 || true
-  exit 1
-fi
-echo "    API respondeu /ping"
-
-# Containers mortos depois da subida. `restarting` fica de fora da checagem de
-# propósito: com `restart: unless-stopped` um container recém-criado pode passar
-# por esse estado por alguns segundos sem que nada esteja errado.
-paradas="$(docker compose ps -a --status exited --status dead --quiet)"
-if [ -n "$paradas" ]; then
-  echo "há containers parados depois do deploy:" >&2
-  docker compose ps -a >&2
-  exit 1
-fi
-
+docker compose ps
 echo "==> Stack saudável com TAG=$TAG"

@@ -152,8 +152,23 @@ jobs:
           context: ${{ matrix.context }}
           # CI só valida que a imagem compila; publicar é tarefa do deploy.
           push: false
+          # Deixa a imagem no Docker do runner para o teste de import abaixo.
+          load: true
+          tags: fubika-${{ matrix.service }}:ci
           # Cache do GitHub Actions. O `scope` separa um serviço do outro —
           # sem ele as cinco builds escreveriam na MESMA chave de cache e se
           # sobrescreveriam a cada run.
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Conferir que o bancho importa
+        # Build verde não garante que o processo sobe: uma dependência só no
+        # grupo dev do Poetry fica fora da imagem e só quebra no boot. Importar o
+        # app inteiro não precisa de banco nem de rede.
+        if: matrix.service == 'bancho'
+        run: |
+          docker run --rm --env-file .env.example \
+            -e APP_HOST=127.0.0.1 -e APP_PORT=10000 \
+            -e DB_HOST=x -e DB_PORT=3306 \
+            -e REDIS_HOST=x -e REDIS_PORT=6379 -e REDIS_USER=x -e REDIS_DB=0 \
+            fubika-bancho:ci python -c "import app.api.init_api"

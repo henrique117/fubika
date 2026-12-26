@@ -65,7 +65,30 @@ printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdi
 echo "==> docker compose pull"
 docker compose pull
 
-# --------------------------------------------------------- 2. migrations ---
+# --------------------------------------------------------- 2. permissões ---
+# bancho, API e backup rodam como uid 1000, mas uma pasta de volume criada pelo
+# Docker (ou pela stack antiga) nasce do root, e o bancho não passa do boot.
+# O acerto roda num container root que monta SÓ as pastas desses serviços:
+# mysql, redis e caddy têm outros donos e não entram aqui. Dispensa sudo no host.
+echo "==> Conferindo o dono das pastas de dados"
+pastas() {
+  docker compose run --rm --no-deps -T -v "$DEPLOY_PATH/backups:/backups" "$@"
+}
+# `|| true`: o bancho no ar pode apagar um arquivo no meio da varredura. O que
+# decide é a checagem seguinte, feita como o usuário real do serviço.
+pastas --user 0:0 bancho \
+  find .data /backups ! -uid 1000 -exec chown -h 1000:1000 {} + || true
+
+if ! sem_escrita="$(pastas bancho find .data /backups -type d ! -writable)" ||
+  [ -n "$sem_escrita" ]; then
+  echo "::error::o uid 1000 não consegue escrever nas pastas de dados:" >&2
+  printf '%s\n' "$sem_escrita" >&2
+  echo "Veja infra/README.md, 'permissão nos volumes'." >&2
+  echo "deploy interrompido antes de trocar os containers da aplicação" >&2
+  exit 1
+fi
+
+# --------------------------------------------------------- 3. migrations ---
 # Antes de trocar os containers: se uma migration falhar, o deploy para aqui e
 # a API antiga continua atendendo. O start.sh da API repete o comando no boot,
 # e aí já não há nada a aplicar.
@@ -86,7 +109,7 @@ if ! migrate_log="$(docker compose run --rm --no-deps -T api npx prisma migrate 
 fi
 printf '%s\n' "$migrate_log"
 
-# ------------------------------------------------------- 3. TAG no .env ---
+# ------------------------------------------------------- 4. TAG no .env ---
 # O .env do servidor é a fonte dos segredos e é mantido à mão: aqui só a linha
 # TAG= é tocada, de forma idempotente (substitui se existe, acrescenta se não).
 echo "==> Gravando TAG=$TAG no .env"
@@ -115,14 +138,14 @@ fi
 cat "$env_tmp" >.env
 rm -f "$env_tmp"
 
-# ------------------------------------------------------------- 4. subida ---
+# ------------------------------------------------------------- 5. subida ---
 echo "==> docker compose up -d --remove-orphans"
 docker compose up -d --remove-orphans
 
 echo "==> Limpando imagens órfãs"
 docker image prune -f
 
-# -------------------------------------------------------------- 5. saúde ---
+# -------------------------------------------------------------- 6. saúde ---
 # Todo serviço precisa estar `running` e, se a imagem tem health check (mysql,
 # redis, bancho, api e bot), `healthy`. O prazo cobre o primeiro boot do bancho,
 # que baixa as medalhas. Quem entra em loop de restart falha bem antes disso.

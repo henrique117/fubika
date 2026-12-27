@@ -1,4 +1,3 @@
-import type { MultipartFile } from "@fastify/multipart";
 import { Prisma } from "@prisma/client";
 import IPlayer from "../../interfaces/player.interface";
 import IScore from "../../interfaces/score.interface";
@@ -17,6 +16,7 @@ import { formatDistance } from "date-fns";
 import { calculateLevel } from "../../utils/level";
 import path from "path";
 import { randomUUID } from "crypto";
+import type { MultipartFile } from "@fastify/multipart";
 import { pipeline } from "stream/promises";
 import fs from "fs";
 import { AppError, Errors } from "../../utils/errorHandler";

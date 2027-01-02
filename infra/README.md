@@ -286,10 +286,72 @@ A API antiga pode reiniciar depois disso: o `db push` dela não apaga o históri
    ela é necessária para voltar atrás.
 4. Pare a stack antiga: `cd infra && docker compose down` (**sem** `-v`). O deploy se
    recusa a rodar enquanto o `fubika_mysql` estiver no ar.
-5. Aprove o deploy de produção. Ele mesmo acerta o dono das pastas de dados.
+5. Converta o Redis: `~/fubika-baseline/infra/scripts/redis-para-aof.sh /caminho/fubika/volumes/redis`.
+   Sem isso ele sobe vazio e as posições do ranking somem (só existem no Redis).
+6. Aprove o deploy de produção. Ele mesmo acerta o dono das pastas de dados.
 
 Para voltar atrás: `docker compose down` na raiz, devolva `~/infra-antiga` para `infra/`
 e rode `docker compose up -d` lá dentro.
+
+### Mudar de servidor
+
+Roteiro para levar a produção antiga (containers `fubika_*`) a um servidor novo, de
+qualquer provedor: Ubuntu 24.04, **x86_64** (as imagens são publicadas só para amd64), 4 GB de
+RAM. Os dados do servidor antigo não são alterados.
+
+**1. Preparar o servidor novo** (dias antes, sem queda)
+
+```bash
+# no seu computador: chave só para o deploy
+ssh-keygen -t ed25519 -f fubika_deploy -C deploy
+
+# no servidor novo, como root
+curl -fsSLO https://raw.githubusercontent.com/henrique117/fubika/develop/infra/scripts/preparar-servidor.sh
+bash preparar-servidor.sh "<conteúdo de fubika_deploy.pub>"
+
+# como o usuário deploy
+git clone -b develop https://github.com/henrique117/fubika.git /opt/fubika
+cd /opt/fubika && cp .env.example .env && chmod 600 .env
+```
+
+No `.env`: `ENV=production`, `DOMAIN=fubika.com.br`, `TLS_OPTS=` vazio, `DB_NAME` igual ao
+antigo e segredos **novos** (`DB_PASS`, `DB_ROOT_PASS`, `REDIS_PASS`, `JWT_SECRET`, `API_KEY`):
+a cópia do banco não depende das senhas antigas. Use `COMPOSE_FILE=docker-compose.yml`, sem
+o `docker-compose.prod.yml`: ele só serve para `tickets.` e `app.fubika.com.br`, e exige a
+rede `public_proxy`. Se esses projetos vierem junto, use os dois arquivos e crie a rede antes.
+Confira com `make env-check`.
+
+**2. Ensaiar** (sem queda)
+
+```bash
+# servidor antigo: clone a develop em ~/fubika-mudanca
+sudo ~/fubika-mudanca/infra/scripts/exportar-dados.sh /caminho/fubika ~/mudanca
+# leve o .tar e o .sha256 ao servidor novo com scp e, em /opt/fubika:
+infra/scripts/importar-dados.sh ~/fubika-dados-*.tar
+API_IMAGE=ghcr.io/henrique117/fubika-api:staging infra/scripts/baseline.sh
+```
+
+Se o baseline acusar diferença, resolva-a antes de marcar a data. Para limpar o ensaio, no
+servidor **novo**: `docker compose down` e
+`sudo rm -rf volumes/{mysql,redis,avatars,replays,maps,assets,screenshots}`.
+
+**3. Trocar** (há queda até o fim do deploy)
+
+1. Um dia antes, baixe o TTL do DNS para 300 segundos.
+2. No GitHub, environment `production`: `SSH_HOST`, `SSH_USER=deploy`, `SSH_KEY` (a chave
+   privada) e `DEPLOY_PATH=/opt/fubika`. Confira a aprovação manual.
+3. No servidor antigo, rode `exportar-dados.sh` com `--parar`. Copie o arquivo.
+4. No novo: `importar-dados.sh`, `baseline.sh` e `baseline.sh --aplicar`.
+5. Aponte para o IP novo: `@`, `www`, `api`, `c`, `ce`, `c4`, `osu`, `b`, `a` e `assets`.
+   **Não** mexa em `staging` e seus subdomínios, nem em `tickets` e `app`.
+6. Faça o merge de `develop` em `main` e aprove o deploy.
+7. Teste o site, o login pelo osu!, um score, o ranking e o bot. O bot antigo já está parado:
+   dois bots com o mesmo token responderiam em dobro.
+
+Para voltar atrás: devolva o DNS e, no servidor antigo,
+`docker start fubika_api fubika_bancho fubika_bot`. Scores feitos no servidor novo não voltam.
+Mantenha o antigo por uma semana, copie um backup para fora do servidor novo e só então
+apague a VM e as cópias em `.tar`, que têm dados dos jogadores.
 
 ---
 

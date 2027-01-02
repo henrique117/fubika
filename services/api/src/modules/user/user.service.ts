@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, maps } from "@prisma/client";
 import IPlayer from "../../interfaces/player.interface";
 import IScore from "../../interfaces/score.interface";
 import IBeatmap from "../../interfaces/beatmap.interface";
@@ -73,7 +73,7 @@ const mapOsuApiDataToBeatmap = (data: OsuBeatmap): Omit<IBeatmap, "scores"> => {
         ar: data.ar,
         cs: data.cs,
         hp: data.drain,
-        max_combo: data.max_combo,
+        max_combo: data.max_combo ?? 0,
         count_circles: data.count_circles,
         count_sliders: data.count_sliders,
         passcount: data.passcount,
@@ -81,9 +81,49 @@ const mapOsuApiDataToBeatmap = (data: OsuBeatmap): Omit<IBeatmap, "scores"> => {
     };
 };
 
+// Status dos mapas no banco do bancho, com os nomes que o osu! usa.
+const MAP_STATUS_NAMES: Record<number, string> = {
+    0: "pending", 2: "ranked", 3: "approved", 4: "qualified", 5: "loved",
+};
+
+const MODE_NAMES = ["osu", "taiko", "fruits", "mania"];
+
+const mapLocalMapToBeatmap = (map: maps): Omit<IBeatmap, "scores"> => {
+    const covers = `https://assets.ppy.sh/beatmaps/${map.set_id}/covers`;
+
+    return {
+        artist: map.artist,
+        beatmap_id: map.id,
+        beatmapset_id: map.set_id,
+        beatmap_md5: map.md5,
+        title: map.title,
+        mode: MODE_NAMES[map.mode] ?? "osu",
+        mode_int: map.mode,
+        status: MAP_STATUS_NAMES[map.status] ?? "unknown",
+        total_length: map.total_length,
+        author_id: 0,
+        author_name: map.creator,
+        cover: `${covers}/cover.jpg`,
+        thumbnail: `${covers}/list@2x.jpg`,
+        diff: map.version,
+        star_rating: map.diff,
+        bpm: map.bpm,
+        od: map.od,
+        ar: map.ar,
+        cs: map.cs,
+        hp: map.hp,
+        max_combo: map.max_combo,
+        count_circles: 0,
+        count_sliders: 0,
+        passcount: map.passes,
+        playcount: map.plays,
+    };
+};
+
 const mapProfileScore = (
     row: ProfileScoreRow,
-    osuBeatmap: OsuBeatmap | undefined
+    osuBeatmap: OsuBeatmap | undefined,
+    localMap: maps | undefined
 ): Omit<IScore, "player"> => {
     let beatmapData: Omit<IBeatmap, "scores">;
 
@@ -91,7 +131,10 @@ const mapProfileScore = (
         beatmapData = {
             ...mapOsuApiDataToBeatmap(osuBeatmap),
             beatmap_md5: osuBeatmap.checksum ?? row.map_md5,
+            max_combo: osuBeatmap.max_combo ?? localMap?.max_combo ?? 0,
         };
+    } else if (localMap) {
+        beatmapData = mapLocalMapToBeatmap(localMap);
     } else {
         beatmapData = {
             artist: row.artist || "Artista Desconhecido",
@@ -144,7 +187,20 @@ const mapProfileScore = (
 
 const mapProfileScores = async (rows: ProfileScoreRow[]) => {
     const osuBeatmaps = await fetchOsuBeatmaps(rows.map((row) => row.map_id));
-    return rows.map((row) => mapProfileScore(row, osuBeatmaps.get(row.map_id)));
+
+    // O osu! não devolve mapas apagados, e pode estar fora do ar: o que faltar vem
+    // do nosso banco.
+    const incompleteIds = rows
+        .map((row) => row.map_id)
+        .filter((id) => osuBeatmaps.get(id)?.max_combo == null);
+    const localMaps = incompleteIds.length
+        ? await prisma.maps.findMany({ where: { id: { in: incompleteIds } } })
+        : [];
+    const localMapsById = new Map(localMaps.map((map) => [map.id, map]));
+
+    return rows.map((row) =>
+        mapProfileScore(row, osuBeatmaps.get(row.map_id), localMapsById.get(row.map_id))
+    );
 };
 
 export const getPlayerPlaycount = async (player_id: number): Promise<number> => {

@@ -1,6 +1,6 @@
 export const PRIV = {
-    BANNED: 0,
     NORMAL: 1,
+    VERIFIED: 2,
     ADMIN: 1048575,
 } as const;
 
@@ -20,6 +20,13 @@ export const MAP_STATUS = {
 } as const;
 
 export const MIN_PUBLIC_USER_ID = 3;
+
+/** Conta criada pelo seed (FIRST_USER_*): o dono do servidor. */
+export const SERVER_OWNER_ID = 3;
+
+export const ADMIN_ACCOUNTS_PAGE_SIZE = 25;
+
+export const AVATAR_MIME_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export const ONLINE_THRESHOLD_SECONDS = 300;
 

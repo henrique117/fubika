@@ -3,8 +3,10 @@ import { Errors } from "../../utils/errorHandler";
 import { TargetUserInput } from "./admin.schema";
 import { env } from "../../config/env";
 import { PRIV } from "../../config/constants";
+import { publishAccountChange } from "../../utils/redis";
+import { isOwner } from "./accounts.service";
 
-export const banPlayer = async (input: TargetUserInput) => {
+export const banPlayer = async (requesterId: number, input: TargetUserInput) => {
     const target = await prisma.users.findUnique({
         where: { id: input.target_id }
     });
@@ -17,10 +19,20 @@ export const banPlayer = async (input: TargetUserInput) => {
         throw Errors.Forbidden("Ação negada: Não podes banir o sistema ou o dono do servidor.");
     }
 
+    // Mesma regra da página de admin: só o dono mexe em outro admin.
+    if (target.is_admin) {
+        const requester = await prisma.users.findUnique({ where: { id: requesterId } });
+        if (!requester || !isOwner(requester)) {
+            throw Errors.Forbidden("Apenas o dono do servidor pode banir outro administrador.");
+        }
+    }
+
     await prisma.users.update({
         where: { id: target.id },
-        data: { priv: PRIV.BANNED }
+        data: { priv: target.priv & ~PRIV.NORMAL }
     });
+
+    await publishAccountChange(target.id, "privileges");
 
     return { 
         success: true, 
@@ -55,6 +67,8 @@ export const giveAdminPrivileges = async (requesterId: number, input: TargetUser
             is_dev: true
         }
     });
+
+    await publishAccountChange(target.id, "privileges");
 
     return { 
         success: true, 

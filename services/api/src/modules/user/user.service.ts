@@ -16,11 +16,14 @@ import { formatDistance } from "date-fns";
 import { calculateLevel } from "../../utils/level";
 import path from "path";
 import { randomUUID } from "crypto";
+import type { MultipartFile } from "@fastify/multipart";
 import { pipeline } from "stream/promises";
 import fs from "fs";
 import { AppError, Errors } from "../../utils/errorHandler";
 import { env } from "../../config/env";
 import { logger } from "../../utils/logger";
+import { publishAccountChange } from "../../utils/redis";
+import { getRestrictedPrivs } from "../../utils/restrictedPrivs";
 import {
     PRIV,
     GAME_MODES,
@@ -28,7 +31,7 @@ import {
     ONLINE_THRESHOLD_SECONDS,
 } from "../../config/constants";
 
-const toSafeName = (name: string): string => {
+export const toSafeName = (name: string): string => {
     return name.trim().toLowerCase().replace(/ /g, "_");
 };
 
@@ -187,7 +190,7 @@ export const createUser = async (input: CreateUserInput) => {
     return { user };
 };
 
-export const loginUser = async (input: LoginUserInput): Promise<IPlayer> => {
+export const loginUser = async (input: LoginUserInput): Promise<IPlayer & { is_admin: boolean }> => {
     const { name, password } = input;
     const safeName = toSafeName(name);
 
@@ -208,7 +211,12 @@ export const loginUser = async (input: LoginUserInput): Promise<IPlayer> => {
         throw Errors.Forbidden("Esta conta está restrita ou banida.");
     }
 
-    return await getUserStats({ id: user.id }, 0);
+    return { ...await getUserStats({ id: user.id }, 0), is_admin: user.is_admin };
+};
+
+export const isAdmin = async (id: number): Promise<boolean> => {
+    const user = await prisma.users.findUnique({ where: { id }, select: { is_admin: true } });
+    return user?.is_admin ?? false;
 };
 
 export const createUserStats = async (
@@ -254,6 +262,7 @@ export const getUserStats = async (filter: UserFilter, mode: number = 0): Promis
         where: {
             mode: mode,
             pp: { gt: userStats.pp },
+            user: { priv: { notIn: await getRestrictedPrivs() } },
         },
     }) + 1;
 
@@ -480,21 +489,25 @@ export const deleteUser = async (userId: number, input: DeleteUserInput): Promis
     await prisma.stats.deleteMany({ where: { id: userId } });
     await prisma.scores.deleteMany({ where: { userid: userId } });
     await prisma.users.delete({ where: { id: userId } });
+
+    await publishAccountChange(userId, "deleted");
 };
 
 export const getUsersCount = async () => {
     const now = Math.floor(Date.now() / 1000);
     const onlineSince = now - ONLINE_THRESHOLD_SECONDS;
 
+    const notRestricted = { notIn: await getRestrictedPrivs() };
+
     const usersCount = await prisma.users.count({
         where: {
-            priv: { gt: 0 },
+            priv: notRestricted,
         },
     });
 
     const onlineCount = await prisma.users.count({
         where: {
-            priv: { gt: 0 },
+            priv: notRestricted,
             latest_activity: {
                 gte: onlineSince,
             },
@@ -505,6 +518,55 @@ export const getUsersCount = async () => {
         total_users: usersCount,
         online_users: onlineCount,
     };
+};
+
+const getAvatarDir = () => path.join(process.cwd(), ".data", "avatars");
+
+export const saveAvatar = async (userId: number, image: MultipartFile): Promise<void> => {
+    const avatarDir = getAvatarDir();
+
+    if (!fs.existsSync(avatarDir)) {
+        fs.mkdirSync(avatarDir, { recursive: true });
+    }
+
+    const fileName = `${userId}.png`;
+    const avatarPath = path.join(avatarDir, fileName);
+
+    // Grava à parte e só troca no fim: um envio que falha no meio não estraga a
+    // foto que o jogador já tem.
+    const tempPath = path.join(avatarDir, `.${userId}-${randomUUID()}.tmp`);
+
+    try {
+        await pipeline(
+            image.file,
+            fs.createWriteStream(tempPath)
+        );
+
+        if (image.file.truncated) throw new Error("Arquivo acima do limite");
+
+        fs.renameSync(tempPath, avatarPath);
+
+        const now = new Date();
+        fs.utimesSync(avatarPath, now, now);
+    } catch (err) {
+        fs.rmSync(tempPath, { force: true });
+
+        if (image.file.truncated) {
+            const limitMb = env.upload.maxFileSizeBytes / 1_000_000;
+            throw new AppError(`A imagem é muito grande. O limite é de ${limitMb} MB.`, 413);
+        }
+
+        logger.error({ err }, "Erro no processamento do avatar");
+        throw Errors.Internal("Falha ao gravar a imagem de perfil no servidor.");
+    }
+};
+
+/** Sem arquivo próprio, o Caddy serve o avatar padrão. */
+export const removeAvatar = (userId: number): void => {
+    // Mesmas extensões do try_files do Caddyfile.
+    for (const ext of ["png", "jpg", "jpeg", "gif"]) {
+        fs.rmSync(path.join(getAvatarDir(), `${userId}.${ext}`), { force: true });
+    }
 };
 
 export const setUserPfp = async (data: PostPfpInput) => {
@@ -518,47 +580,12 @@ export const setUserPfp = async (data: PostPfpInput) => {
         throw Errors.NotFound("Usuário não encontrado ou não vinculado.");
     }
 
-    const avatarDir = path.join(process.cwd(), ".data", "avatars");
+    await saveAvatar(user.id, data.avatar);
+    await publishAccountChange(user.id, "avatar");
 
-    if (!fs.existsSync(avatarDir)) {
-        fs.mkdirSync(avatarDir, { recursive: true });
-    }
-
-    const fileName = `${user.id}.png`;
-    const avatarPath = path.join(avatarDir, fileName);
-
-    // Grava à parte e só troca no fim: um envio que falha no meio não estraga a
-    // foto que o jogador já tem.
-    const tempPath = path.join(avatarDir, `.${user.id}-${randomUUID()}.tmp`);
-
-    try {
-        await pipeline(
-            data.avatar.file,
-            fs.createWriteStream(tempPath)
-        );
-
-        if (data.avatar.file.truncated) throw new Error("Arquivo acima do limite");
-
-        fs.renameSync(tempPath, avatarPath);
-
-        const now = new Date();
-        fs.utimesSync(avatarPath, now, now);
-
-        return {
-            id: user.id,
-            name: user.name,
-            avatar_url: `https://a.${env.domain}/${user.id}?v=${Date.now()}`,
-        };
-
-    } catch (err) {
-        fs.rmSync(tempPath, { force: true });
-
-        if (data.avatar.file.truncated) {
-            const limitMb = env.upload.maxFileSizeBytes / 1_000_000;
-            throw new AppError(`A imagem é muito grande. O limite é de ${limitMb} MB.`, 413);
-        }
-
-        logger.error({ err }, "Erro no processamento do avatar");
-        throw Errors.Internal("Falha ao gravar a imagem de perfil no servidor.");
-    }
+    return {
+        id: user.id,
+        name: user.name,
+        avatar_url: `https://a.${env.domain}/${user.id}?v=${Date.now()}`,
+    };
 };

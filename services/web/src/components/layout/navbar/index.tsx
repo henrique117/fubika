@@ -56,6 +56,12 @@ const Navbar: React.FC = () => {
                         <Link to="/ranking" onClick={() => setMenuOpen(false)}>colocações</Link>
                         <span className={style.separator}>|</span>
                         <Link to="/help" onClick={() => setMenuOpen(false)}>ajuda</Link>
+                        {user?.is_admin && (
+                            <>
+                                <span className={style.separator}>|</span>
+                                <Link to="/admin" onClick={() => setMenuOpen(false)}>admin</Link>
+                            </>
+                        )}
 
                         {signed && (
                             <div className={style.mobileOnly}>

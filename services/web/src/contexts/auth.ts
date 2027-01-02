@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react'
 export interface AuthUser {
     id: number
     name: string
+    is_admin?: boolean
 }
 
 export interface AuthContextData {
